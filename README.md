@@ -144,6 +144,8 @@ CLOUD_ACCESS_KEY=<应用 publicConfig.publishableKey>
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API token，需 Pages:Edit 权限 |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 账户 ID |
 
+部署成功后 Pages 项目 `signal-desk` 会自动创建，线上地址形如 `https://signal-desk-97c.pages.dev`。记得把该地址（或后续绑定的自定义域名）回填到 `SITE_URL` secret，否则 canonical 与 sitemap 会指向错误域名。首次全量构建约 7 分钟，之后缓存命中只需约 1.5 分钟、只处理当日新增事件。
+
 上生产前把 `config/site.yaml` 的 `adsense.enabled` 设为 true 并填真实广告位 ID；Google AdSense 要求自有域名，用 Cloudflare Pages 绑定一个自定义域名再申请。
 
 ## 当前真实采集结果（2026-11-30）
