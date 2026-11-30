@@ -96,6 +96,10 @@ def is_publishable_entity(name: str, derived: bool) -> bool:
         return False
     if key in BLOCKLIST or key in COMMON_WORDS or key in STOPWORDS:
         return False
+    # Domain fragments accidentally promoted to entities ("Bloomberg.com" ->
+    # "bloomberg-com") are never real companies.
+    if re.search(r"[.\-](com|ai|io|net|org|co|tech|news|inc|ltd)$", key):
+        return False
     return True
 
 
@@ -143,6 +147,8 @@ class EntityExtractor:
         for key in sorted(self.known, key=len, reverse=True):
             if key in BLOCKLIST or key in COMMON_WORDS or key in STOPWORDS:
                 continue
+            if re.search(r"[.\-](com|ai|io|net|org|co|tech|news|inc|ltd)$", key):
+                continue
             if re.search(r"(?<![a-z])" + re.escape(key) + r"(?![a-z])", text, re.IGNORECASE):
                 found[key] = self.known[key]
 
@@ -161,6 +167,8 @@ class EntityExtractor:
                 and name.lower() not in COMMON_WORDS
             ) or any(name.lower().endswith(s.lower()) for s in SUFFIXES)
             if not looks_like_org:
+                continue
+            if re.search(r"[.\-](com|ai|io|net|org|co|tech|news|inc|ltd)$", name.lower()):
                 continue
             if (name.lower() in BLOCKLIST or name.lower() in COMMON_WORDS
                     or name.lower() in {k.split()[0] for k in BLOCKLIST}):
