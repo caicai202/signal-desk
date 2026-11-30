@@ -55,8 +55,13 @@ MIN_EVENTS = 4          # only brief entities with enough substance
 REGEN_THRESHOLD = 3     # regenerate after this many new events
 MAX_ENTITIES = 8        # cap per run to control cost
 
-# Names that are real entities but too vague to anchor a deep dive.
-STOP_ENTITY_NAMES = {"china", "us", "united states", "europe", "india"}
+# Names that are real entities but too vague to anchor a deep dive, or are
+# news outlets mentioned as the reporter rather than the subject of events.
+STOP_ENTITY_NAMES = {
+    "china", "us", "united states", "europe", "india",
+    "bloomberg", "reuters", "cnbc", "financial times", "wall street journal",
+    "new york times", "the guardian", "bbc", "morningstar", "forbes",
+}
 
 
 class BriefGenerator:
