@@ -76,6 +76,11 @@ COMMON_WORDS = {
     "up", "videos", "was", "were", "what", "when", "where", "whether",
     "which", "while", "who", "will", "with", "would", "your", "wednesday",
     "globe", "mail", "investor", "avi", "says", "reports", "report",
+    # generic deal / legal / market nouns — events, not organisations
+    "merger", "buyout", "spinoff", "stake", "bid", "pact", "antitrust",
+    "probe", "ruling", "verdict", "hearing", "testimony", "shutdown",
+    "outage", "layoffs", "earnings", "guidance", "forecast", "rollout",
+    "partnership", "lawsuit", "settlement", "appeal", "trial", "subpoena",
 }
 
 SUFFIXES = ("AI", "Labs", "Systems", "Technologies", "Tech", "Capital", "Ventures", "Ltd", "Inc")
