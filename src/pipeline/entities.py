@@ -43,6 +43,9 @@ BLOCKLIST = {
     "off", "open", "high", "low", "rise", "fall", "gain", "loss",
     "market", "markets", "trading", "price", "prices", "investor",
     "investors", "fund", "funds", "etf", "bond", "bonds", "crypto",
+    "globe", "mail", "post", "times", "news", "daily", "journal",
+    "answer", "future", "report", "brief", "review", "mirror",
+    "guardian", "herald", "tribune", "sentinel", "register",
 }
 
 SUFFIXES = ("AI", "Labs", "Systems", "Technologies", "Tech", "Capital", "Ventures", "Ltd", "Inc")

@@ -61,6 +61,7 @@ STOP_ENTITY_NAMES = {
     "china", "us", "united states", "europe", "india",
     "bloomberg", "reuters", "cnbc", "financial times", "wall street journal",
     "new york times", "the guardian", "bbc", "morningstar", "forbes",
+    "globe", "mail", "post", "times", "news", "daily", "journal",
 }
 
 
