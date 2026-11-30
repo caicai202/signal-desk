@@ -81,5 +81,11 @@ def filter_items(items: list[Item], enabled: bool = True) -> tuple[list[Item], i
     """Return (kept items, number dropped)."""
     if not enabled:
         return items, 0
-    kept = [item for item in items if _score(item) >= 0]
+
+    from .source_quality import is_credible
+
+    kept = [
+        item for item in items
+        if _score(item) >= 0 and is_credible(item)
+    ]
     return kept, len(items) - len(kept)
