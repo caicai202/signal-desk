@@ -80,6 +80,25 @@ def fetch_all(
     # Preserve config order for deterministic output
     order = {cfg.get("id"): i for i, cfg in enumerate(selected)}
     results.sort(key=lambda r: order.get(r.source_id, 999))
+
+    # Resolve Google News redirect links to publisher URLs. One batched RPC
+    # for the whole feed; failure keeps the original URL (best-effort).
+    gn_items = [
+        item for r in results for item in r.items
+        if item.url.startswith("https://news.google.com/rss/articles/")
+    ]
+    if gn_items:
+        from ..sources.gnews_decode import resolve_many
+        resolved = resolve_many([i.url for i in gn_items], max_items=len(gn_items))
+        for item in gn_items:
+            real = resolved.get(item.url)
+            if real:
+                # Item.id is derived from URL at construction, so re-derive it
+                # after swapping to the canonical publisher URL.
+                from ..sources.base import make_id
+                item.url = real
+                item.id = make_id(real)
+
     return FetchReport(results)
 
 
