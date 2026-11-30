@@ -9,6 +9,8 @@
 <h1 class="entity-title">{{ entity.name }}</h1>
 <p class="lede">{{ entity.description }}</p>
 
+{% if has_brief %}<p style="margin:14px 0 0;font-size:13px"><a href="/briefs/{{ entity.slug }}.html" style="color:var(--link);font-weight:600">Read the deep dive on {{ entity.name }} →</a></p>{% endif %}
+
 <div class="stats">
 <div><div class="big">{{ stats.count }}</div><div class="lbl">Tracked events</div></div>
 <div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.first|date if stats.first else '—' }}</div><div class="lbl">First recorded</div></div>

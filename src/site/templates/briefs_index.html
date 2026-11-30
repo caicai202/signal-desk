@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Analysis — {{ site.name }}{% endblock %}
+{% block description %}Original deep-dive analysis on the companies and people shaping the AI industry, synthesized from our tracked event archive.{% endblock %}
+{% block og_title %}Analysis — {{ site.name }}{% endblock %}
+{% block content %}
+<div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:24px">
+<div class="kicker">Original analysis</div>
+<h1 style="margin-top:8px">The bigger picture</h1>
+<p class="lede">Deep dives on the entities that keep appearing in the archive. Each one synthesizes dozens of tracked events into a single argument — what happened, what it means, and what to watch next.</p>
+</div>
+
+<div class="brief-index" style="border-top:none;margin-top:0">
+{% for item in briefs %}
+<a href="/briefs/{{ item.slug }}.html" style="align-items:baseline;padding:15px 0">
+<span><strong style="font-family:'Newsreader',serif;font-size:20px;font-weight:600">{{ item.name }}</strong><br><span style="font-size:12.5px;color:var(--ink2)">{{ item.title }}</span></span>
+<span style="color:var(--muted);font-size:11px;white-space:nowrap">{{ item.count }} events</span>
+</a>
+{% endfor %}
+{% if not briefs %}<p style="color:var(--muted)">Deep dives are generated as the archive grows.</p>{% endif %}
+</div>
+{% endblock %}

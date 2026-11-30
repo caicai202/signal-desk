@@ -63,8 +63,8 @@ jobs:
           FETCH_DELAY=1.0
           EOF
 
-      - name: Run pipeline (fetch -> rewrite -> images -> site)
-        run: python scripts/build.py
+      - name: Run pipeline (fetch -> rewrite -> images -> briefs -> site)
+        run: python scripts/build.py --briefs
 
       - name: Verify output
         run: |

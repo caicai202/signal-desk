@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import Settings
-from ..storage import Database, Entity, Event, EventEntity
+from ..storage import Brief, Database, Entity, Event, EventEntity
 
 
 class SiteGenerator:
@@ -32,6 +33,7 @@ class SiteGenerator:
         (self.out / "companies").mkdir(parents=True, exist_ok=True)
         (self.out / "topics").mkdir(parents=True, exist_ok=True)
         (self.out / "people").mkdir(parents=True, exist_ok=True)
+        (self.out / "briefs").mkdir(parents=True, exist_ok=True)
         # Copy persistent original images into the published site after the wipe.
         image_src = self.settings.db_path.parent / "images"
         if image_src.exists():
@@ -44,6 +46,7 @@ class SiteGenerator:
             ).all())
             entities = list(s.scalars(select(Entity)).all())
             event_entity = list(s.scalars(select(EventEntity)).all())
+            briefs = list(s.scalars(select(Brief)).all())
 
         # index event -> entity names
         events_by_entity: dict[int, list[Event]] = {}
@@ -234,8 +237,46 @@ class SiteGenerator:
                 "entity": ent,
                 "events": events_by_entity.get(ent.id, []),
                 "stats": entity_stats[ent.id],
+                "has_brief": any(b.entity_key == ent.key for b in briefs if b.body),
                 "jsonld": _entity_jsonld(ent, self.settings),
             })
+
+        # Deep-dive brief pages — original analysis, the highest-value asset.
+        key_to_entity = {e.key: e for e in entities}
+        from ..pipeline.entities import BLOCKLIST
+        from ..pipeline.briefs import STOP_ENTITY_NAMES
+        brief_entities = [
+            (b, key_to_entity[b.entity_key])
+            for b in briefs
+            if b.entity_key in key_to_entity and b.body
+            and b.entity_key.lower() not in BLOCKLIST
+            and b.entity_key.lower() not in STOP_ENTITY_NAMES
+        ]
+        brief_entities.sort(key=lambda x: x[0].generated_at or datetime.min, reverse=True)
+        brief_links = [
+            {"slug": ent.slug, "name": ent.name, "count": entity_stats[ent.id]["count"]}
+            for _, ent in brief_entities
+        ]
+        for brief, ent in brief_entities:
+            blocks = _parse_brief_body(brief.body)
+            self._write(f"briefs/{ent.slug}.html", "brief.html", {
+                **base_ctx,
+                "brief": brief,
+                "entity": ent,
+                "blocks": blocks,
+                "others": [x for x in brief_links if x["slug"] != ent.slug][:8],
+                "jsonld": _brief_jsonld(brief, ent, self.settings),
+            })
+
+        # Briefs index
+        self._write("briefs/index.html", "briefs_index.html", {
+            **base_ctx,
+            "briefs": [
+                {"slug": ent.slug, "name": ent.name, "title": brief.title,
+                 "count": entity_stats[ent.id]["count"]}
+                for brief, ent in brief_entities
+            ],
+        })
 
         # Index pages — only entities that have a real dossier page
         dossier_entities = [e for e in entities if entity_stats[e.id]["count"] >= 2]
@@ -263,7 +304,8 @@ class SiteGenerator:
         })
 
         # Sitemap & robots
-        urls = ["/", "/trending/"] + [f"/events/{e.id}.html" for e in events]
+        urls = ["/", "/trending/", "/briefs/"] + [f"/events/{e.id}.html" for e in events]
+        urls += [f"/briefs/{ent.slug}.html" for _, ent in brief_entities]
         for e in entities:
             if entity_stats[e.id]["count"] < 2:
                 continue
@@ -327,5 +369,39 @@ def _entity_jsonld(ent: Entity, settings: Settings) -> str:
         "@type": "ProfilePage" if ent.kind == "person" else "CollectionPage",
         "name": ent.name,
         "description": ent.description,
+    }
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _parse_brief_body(body: str) -> list[dict]:
+    """Turn generated text into heading/paragraph blocks for the template."""
+    blocks: list[dict] = []
+    for chunk in re.split(r"\n\s*\n", body.strip()):
+        text = chunk.strip()
+        if not text:
+            continue
+        # A heading is a short standalone line without terminal punctuation.
+        lines = [l.strip() for l in text.split("\n") if l.strip()]
+        for line in lines:
+            is_heading = (
+                len(line) < 70
+                and not line.endswith((".", "!", "?", ":", ";"))
+                and not line.startswith(("-", "*", "#"))
+            )
+            blocks.append({"kind": "h2" if is_heading else "p", "text": line})
+    return blocks
+
+
+def _brief_jsonld(brief, ent: Entity, settings: Settings) -> str:
+    data = {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": brief.title,
+        "dateModified": brief.generated_at.isoformat() if brief.generated_at else "",
+        "description": re.sub(r"\s+", " ", brief.body)[:160],
+        "author": {"@type": "Organization", "name": settings.site.get("name", "")},
+        "about": {"@type": "Thing", "name": ent.name},
+        "publisher": {"@type": "Organization", "name": settings.site.get("name", "")},
+        "mainEntityOfPage": f"{settings.site_url.rstrip('/')}/briefs/{ent.slug}.html",
     }
     return json.dumps(data, ensure_ascii=False)

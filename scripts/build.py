@@ -27,6 +27,7 @@ def main() -> None:
     parser.add_argument("--no-publish", action="store_true", help="Only ingest, do not rewrite/publish")
     parser.add_argument("--build-only", action="store_true", help="Only regenerate site from DB")
     parser.add_argument("--no-images", action="store_true", help="Skip fetching original og:images")
+    parser.add_argument("--briefs", action="store_true", help="Generate entity deep-dive briefs")
     args = parser.parse_args()
 
     settings = Settings.load()
@@ -52,6 +53,12 @@ def main() -> None:
         from src.pipeline.images import fetch_images
         found = fetch_images(settings, db)
         print(f"[images] fetched {len(found)} original preview images -> {settings.out_dir / 'images'}")
+
+    if args.briefs and not args.seed:
+        from src.pipeline.briefs import BriefGenerator
+        status = BriefGenerator(settings, db).generate()
+        made = sum(1 for v in status.values() if v == "generated")
+        print(f"[briefs] generated {made} of {len(status)} deep dives: {status}")
 
     generator = SiteGenerator(settings, db)
     pages = generator.generate()

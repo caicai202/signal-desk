@@ -48,6 +48,16 @@ class Event(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class Brief(Base):
+    __tablename__ = "briefs"
+    entity_key = Column(String(120), primary_key=True)  # entity.key (lowercase name)
+    title = Column(String(200), default="")
+    body = Column(Text, default="")  # generated deep-dive, markdown-ish paragraphs
+    event_count = Column(Integer, default=0)  # snapshot when generated
+    generated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    model = Column(String(60), default="")
+
+
 class EventEntity(Base):
     __tablename__ = "event_entities"
     id = Column(Integer, primary_key=True)

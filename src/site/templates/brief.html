@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ brief.title }} — {{ site.name }}{% endblock %}
+{% block description %}{{ brief.body|striptags|truncate(160) }}{% endblock %}
+{% block og_title %}{{ brief.title }}{% endblock %}
+{% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
+{% block content %}
+<div class="brief">
+<div class="kicker">Deep dive &nbsp;·&nbsp; {{ entity.name }}</div>
+<h1 class="brief-title">{{ brief.title }}</h1>
+<div class="brief-meta">
+<span><strong style="color:var(--ink2)">By Signal Desk</strong></span>
+<span>Based on {{ brief.event_count }} tracked events</span>
+<span>Updated {{ brief.generated_at.strftime('%B %d, %Y') }}</span>
+<a href="/{% if entity.kind == 'company' %}companies{% elif entity.kind == 'person' %}people{% else %}topics{% endif %}/{{ entity.slug }}.html" style="color:var(--link)">View full record →</a>
+</div>
+
+<div class="brief-body">
+{% for block in blocks %}
+{% if block.kind == 'h2' %}<h2>{{ block.text }}</h2>
+{% else %}<p>{{ block.text }}</p>
+{% endif %}
+{% endfor %}
+</div>
+
+<div style="border-top:1px solid var(--ink);margin-top:34px;padding-top:14px;font-size:11.5px;color:var(--muted)">
+This analysis is generated from events tracked in our archive and reviewed by Signal Desk. It is original synthesis, not a repost of any single source.
+</div>
+
+<div class="brief-index">
+<div class="kicker-plain" style="margin-bottom:6px">More deep dives</div>
+{% for other in others %}
+<a href="/briefs/{{ other.slug }}.html"><span>{{ other.name }}</span><span style="color:var(--muted);font-size:11px">{{ other.count }} events</span></a>
+{% endfor %}
+</div>
+</div>
+{% endblock %}

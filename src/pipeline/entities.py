@@ -39,6 +39,10 @@ BLOCKLIST = {
     "technology", "software", "hardware", "internet", "mobile", "digital",
     "security", "privacy", "research", "science", "health", "energy",
     "billion", "million", "trillion", "dollar", "percent", "quarter",
+    "stocks", "stock", "shares", "own", "ownership", "close", "closing",
+    "off", "open", "high", "low", "rise", "fall", "gain", "loss",
+    "market", "markets", "trading", "price", "prices", "investor",
+    "investors", "fund", "funds", "etf", "bond", "bonds", "crypto",
 }
 
 SUFFIXES = ("AI", "Labs", "Systems", "Technologies", "Tech", "Capital", "Ventures", "Ltd", "Inc")
