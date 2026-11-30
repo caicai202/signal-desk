@@ -1,13 +1,17 @@
 name: Bind custom domain
 
-# One-off helper: attach a custom domain to the Cloudflare Pages project.
-# If the parent zone is in the same account, Cloudflare creates the DNS
-# record automatically. Otherwise it returns instructions to add a CNAME.
+# One-off helper: attach a custom domain to the Pages project AND create the
+# CNAME DNS record in the parent zone. Cloudflare does not always create the
+# DNS record automatically (e.g. token lacks Zone:Edit), so we do it here.
 on:
   workflow_dispatch:
     inputs:
       domain:
         description: 'Domain to bind (e.g. sift.ccwu.cc)'
+        required: true
+        type: string
+      zone_id:
+        description: 'Cloudflare zone ID for the parent domain'
         required: true
         type: string
 
@@ -18,27 +22,33 @@ jobs:
   bind:
     runs-on: ubuntu-latest
     steps:
-      - name: Check zone presence
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          DOMAIN: ${{ inputs.domain }}
-        run: |
-          PARENT=$(echo "$DOMAIN" | awk -F. '{if (NF>=2) print $(NF-1)"."$NF; else print $0}')
-          echo "Parent zone to look for: $PARENT"
-          echo "--- zones in account ---"
-          curl -s -H "Authorization: Bearer $CF_TOKEN" \
-            "https://api.cloudflare.com/client/v4/zones?per_page=50" \
-            | jq -r '.result[]? | "\(.name)  [id=\(.id)]"' || echo "(could not list zones — token may lack Zone:Read)"
-
-      - name: Attach domain to Pages project
+      - name: Add domain to Pages project
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DOMAIN: ${{ inputs.domain }}
         run: |
-          echo "--- adding $DOMAIN to signal-desk ---"
+          echo "--- attaching $DOMAIN ---"
           curl -s -X POST \
             -H "Authorization: Bearer $CF_TOKEN" \
             -H "Content-Type: application/json" \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects/signal-desk/domains" \
-            -d "{\"name\":\"$DOMAIN\"}" | jq '{success, errors, result: (.result | {name, status, verification_status})}' || true
+            -d "{\"name\":\"$DOMAIN\"}" | jq '{success, errors, result: (.result | {name, status})}' || true
+
+      - name: Ensure CNAME DNS record
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZONE_ID: ${{ inputs.zone_id }}
+          DOMAIN: ${{ inputs.domain }}
+        run: |
+          echo "--- existing records for $DOMAIN ---"
+          curl -s -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=$DOMAIN" \
+            | jq -r '.result[]? | "\(.type) \(.name) -> \(.content) proxied=\(.proxied)"'
+          echo "--- creating CNAME -> signal-desk-97c.pages.dev ---"
+          curl -s -X POST \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records" \
+            -d "{\"type\":\"CNAME\",\"name\":\"$DOMAIN\",\"content\":\"signal-desk-97c.pages.dev\",\"proxied\":true,\"ttl\":1}" \
+            | jq '{success, errors, result: (.result | {type, name, content, proxied})}' || true
