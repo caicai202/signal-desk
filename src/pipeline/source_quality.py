@@ -20,38 +20,35 @@ from urllib.parse import urlparse
 from ..sources.base import Item
 
 # Credible business/tech publishers — domains we are happy to cite.
+#
+# Deliberately narrow. This is an AI-business event database, not a general
+# news aggregator: a relevant Google News query still surfaces stock-tip blogs,
+# regional tabloids, consumer gadget reviews and SEO rewrites. Every domain
+# below publishes original business/technology reporting. Anything not listed
+# is rejected for Google News items.
 ALLOWLIST = {
-    # wires & major business
+    # wires & major business press
     "reuters.com", "bloomberg.com", "apnews.com", "ft.com", "wsj.com",
     "nytimes.com", "thetimes.com", "economist.com", "fortune.com",
-    "forbes.com", "cnbc.com", "marketwatch.com", "investors.com",
-    "seekingalpha.com", "barrons.com", "morningstar.com", "finance.yahoo.com",
-    "moneycontrol.com", "theglobeandmail.com", "abcnews.go.com",
-    "abcnews.com", "cbsnews.com", "nbcnews.com", "usatoday.com",
-    "aljazeera.com", "dw.com", "france24.com", "independent.co.uk",
-    "timesofindia.indiatimes.com", "hindustantimes.com", "economictimes.indiatimes.com",
-    # tech media
+    "forbes.com", "cnbc.com", "barrons.com", "marketwatch.com",
+    "theguardian.com", "politico.com", "npr.org", "bbc.com", "bbc.co.uk",
+    # tech / AI trade press
     "techcrunch.com", "theverge.com", "technologyreview.com",
     "news.crunchbase.com", "arstechnica.com", "wired.com",
-    "theregister.com", "theinformation.com", "axios.com",
-    "broadbandbreakfast.com", "the-decoder.com", "venturebeat.com",
-    "zdnet.com", "cnet.com", "engadget.com", "gizmodo.com",
-    "interestingengineering.com", "startuphub.ai", "aifundingtracker.com",
-    "analyticsindiamag.com", "inc42.com", "bwdisrupt.com",
-    "straitstimes.com", "koreatimes.co.kr", "theaustralian.com.au",
-    "newsinfo.inquirer.net", "gulfbusiness.com", "ndtv.com",
-    "bbc.com", "bbc.co.uk", "theguardian.com", "metro.co.uk",
-    "politico.com", "npr.org", "statnews.com", "axios.com",
-    # primary sources / research
+    "theinformation.com", "axios.com", "venturebeat.com",
+    "theregister.com", "the-decoder.com",
+    # primary sources & research
     "arxiv.org", "nature.com", "science.org", "ieee.org",
     "nvidia.com", "openai.com", "anthropic.com", "google.com",
     "microsoft.com", "meta.com", "apple.com", "amazon.com",
     "sec.gov", "ftc.gov", "ec.europa.eu", "europa.eu",
-    "medium.com",  # only when the byline itself names a credible outlet
 }
 
-# Known SEO farms / aggregators / low-signal sites seen in the feed.
+# Explicit denylist, kept as documentation and a second line of defence: these
+# are outlets that slipped into earlier allowlists and produced low-grade
+# content (stock tips, gadget reviews, wire rewrites, off-topic TV news).
 BLOCKLIST = {
+    # SEO farms / aggregators / crypto promos
     "biggo.com", "finance.biggo.com", "wisevoter.com", "kalkinemedia.com",
     "neoteo.com", "superpowerdaily.com", "247wallst.com", "ppc.land",
     "cryptobriefing.com", "kucoin.com", "coinpaper.com",
@@ -60,6 +57,21 @@ BLOCKLIST = {
     "globaladvisoryexperts.com", "green-keys.info", "waya.media",
     "bioengineer.org", "diplomacyandlaw.com", "en.fnnews.com",
     "ffnews.com", "tradingkey.com", "mlq.ai", "explainx.ai",
+    # investment-tip / stock-promo sites, not business reporting
+    "seekingalpha.com", "investors.com", "morningstar.com",
+    "finance.yahoo.com", "moneycontrol.com", "theglobeandmail.com",
+    # regional tabloids, consumer gadget blogs, thin trade sites
+    "timesofindia.indiatimes.com", "hindustantimes.com",
+    "economictimes.indiatimes.com", "ndtv.com", "koreatimes.co.kr",
+    "straitstimes.com", "theaustralian.com.au", "newsinfo.inquirer.net",
+    "gulfbusiness.com", "inc42.com", "bwdisrupt.com", "startuphub.ai",
+    "aifundingtracker.com", "analyticsindiamag.com",
+    "interestingengineering.com", "zdnet.com", "cnet.com",
+    "engadget.com", "gizmodo.com", "metro.co.uk", "independent.co.uk",
+    "medium.com", "broadbandbreakfast.com", "statnews.com",
+    # general-interest TV news that floods Google News with off-topic items
+    "abcnews.go.com", "abcnews.com", "cbsnews.com", "nbcnews.com",
+    "usatoday.com", "aljazeera.com", "dw.com", "france24.com",
 }
 
 

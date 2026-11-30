@@ -46,9 +46,57 @@ BLOCKLIST = {
     "globe", "mail", "post", "times", "news", "daily", "journal",
     "answer", "future", "report", "brief", "review", "mirror",
     "guardian", "herald", "tribune", "sentinel", "register",
+    # media brands that show up as the reporter, not the subject of an event
+    "bloomberg", "reuters", "cnbc", "financial times", "wall street journal",
+    "new york times", "the guardian", "bbc", "forbes", "morningstar",
+    "crunchbase", "nasdaq", "washington post", "the times", "politico",
+    "axios", "techcrunch", "the verge", "wired", "arstechnica",
+    # geography and institutions, not companies
+    "china", "taiwan", "washington", "abilene", "india", "korea",
+    "khanna", "congress", "senate", "white house", "silicon valley",
+}
+
+# Ordinary English words that early auto-discovery runs promoted to company
+# entities ("Follow", "Whether", "Today"...). Worse, those rows were loaded
+# back from the database on every run, so the mistake reinforced itself.
+# Keeping them out of extraction AND out of the rendered site is essential:
+# these pages are thin content that hurts SEO and AdSense review.
+COMMON_WORDS = {
+    "about", "above", "across", "after", "again", "ahead", "all", "also",
+    "another", "any", "around", "backed", "because", "before", "being",
+    "below", "best", "big", "both", "bought", "buy", "close", "congressional",
+    "could", "day", "days", "deals", "down", "each", "even", "every",
+    "first", "follow", "fortune", "from", "here", "house", "how", "into",
+    "its", "jury", "just", "last", "led", "less", "like", "many", "may",
+    "more", "most", "much", "new", "next", "not", "off", "only", "other",
+    "own", "partners", "percent", "raises", "recap", "refusal", "rocket",
+    "said", "sell", "since", "some", "space", "still", "stocks", "such",
+    "than", "that", "their", "them", "then", "there", "these", "they",
+    "this", "those", "times", "today", "top", "tracker", "under", "until",
+    "up", "videos", "was", "were", "what", "when", "where", "whether",
+    "which", "while", "who", "will", "with", "would", "your", "wednesday",
+    "globe", "mail", "investor", "avi", "says", "reports", "report",
 }
 
 SUFFIXES = ("AI", "Labs", "Systems", "Technologies", "Tech", "Capital", "Ventures", "Ltd", "Inc")
+
+
+def is_publishable_entity(name: str, derived: bool) -> bool:
+    """Whether an entity deserves an indexable dossier page.
+
+    Curated gazetteer entries (derived=0) are hand-vetted and always allowed.
+    Auto-discovered entities must clear a naming sanity check: old rows for
+    ordinary words, outlet names and places still live in the database, and
+    rendering them would recreate meaningless thin pages on every build.
+    """
+    if not derived:
+        return True
+    key = (name or "").strip().lower()
+    if len(key) < 3 or len(key) > 40:
+        return False
+    if key in BLOCKLIST or key in COMMON_WORDS or key in STOPWORDS:
+        return False
+    return True
 
 
 @dataclass
@@ -89,8 +137,12 @@ class EntityExtractor:
         """Find entities in text and persist any new ones. Returns unique mentions."""
         found: dict[str, Mention] = {}
 
-        # 1) exact matches from gazetteer (longest names first)
+        # 1) exact matches from gazetteer (longest names first).
+        # Legacy junk rows loaded from the DB must not re-enter the results —
+        # otherwise one bad extraction keeps reinforcing itself forever.
         for key in sorted(self.known, key=len, reverse=True):
+            if key in BLOCKLIST or key in COMMON_WORDS or key in STOPWORDS:
+                continue
             if re.search(r"(?<![a-z])" + re.escape(key) + r"(?![a-z])", text, re.IGNORECASE):
                 found[key] = self.known[key]
 
@@ -106,10 +158,12 @@ class EntityExtractor:
             # Must look like an org: single proper noun or ends with a known suffix
             looks_like_org = (
                 len(parts) == 1 and len(name) >= 3 and not name.isupper()
+                and name.lower() not in COMMON_WORDS
             ) or any(name.lower().endswith(s.lower()) for s in SUFFIXES)
             if not looks_like_org:
                 continue
-            if name.lower() in BLOCKLIST or name.lower() in {k.split()[0] for k in BLOCKLIST}:
+            if (name.lower() in BLOCKLIST or name.lower() in COMMON_WORDS
+                    or name.lower() in {k.split()[0] for k in BLOCKLIST}):
                 continue
             # Skip fragments of an already-known multi-word entity (e.g. "Scale" from "Scale AI")
             if any(

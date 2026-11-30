@@ -48,6 +48,24 @@ class SiteGenerator:
             event_entity = list(s.scalars(select(EventEntity)).all())
             briefs = list(s.scalars(select(Brief)).all())
 
+        # Legacy junk entities (ordinary words, outlet names, places) still
+        # exist as rows in older databases. Drop them once here so every
+        # downstream view — trending, dossiers, tags, listings, sitemap — is
+        # built only from publishable entities. Curated gazetteer entries are
+        # hand-vetted and always kept; everything else is checked strictly.
+        # EventEntity links pointing at dropped rows are skipped below because
+        # their id is missing from `id_to_entity`.
+        from ..pipeline.entities import is_publishable_entity
+        curated_keys = {
+            name.lower()
+            for group in self.settings.entities.values()
+            for name in group
+        }
+        entities = [
+            e for e in entities
+            if e.key in curated_keys or is_publishable_entity(e.name, True)
+        ]
+
         # index event -> entity names
         events_by_entity: dict[int, list[Event]] = {}
         entities_by_event: dict[str, list[Entity]] = {}

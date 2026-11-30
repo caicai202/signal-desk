@@ -32,6 +32,20 @@ NOISE_SIGNALS = re.compile(
     re.I,
 )
 
+# Off-topic headlines that nevertheless come from credible outlets: consumer
+# gadgets, stock tips, lifestyle clickbait and general-news digests. These are
+# not AI-business events and would give the LLM the wrong material to work with.
+OFF_TOPIC = re.compile(
+    r"\b(foldable|iphone|smartphones?|headphones?|earbuds|wearables?|"
+    r"best\s+(ai\s+)?stocks?|\d+\s+(stocks?|reasons?|dividend)|"
+    r"buy and hold|price target|should you (buy|invest|sell)|"
+    r"dividend|stock (forecast|picks?|market today)|"
+    r"dating|secretly record|recipe|celebrity|horoscope|"
+    r"weekend rundown|morning rundown|weekly roundup|newsletter|podcast|"
+    r"deal of the day|black friday)\b",
+    re.I,
+)
+
 # Named companies/models that make a community post newsworthy.
 ENTITY_SIGNALS = re.compile(
     r"\b(openai|anthropic|claude|gpt[- ]?\d|google|gemini|deepmind|meta|"
@@ -55,6 +69,10 @@ def _score(item: Item) -> int:
     text = f"{item.title} {item.summary}"
     if NOISE_SIGNALS.search(text):
         return -1
+    # Consumer gadgets, stock tips and lifestyle clickbait are not AI-business
+    # events, even when they originate from an otherwise credible outlet.
+    if OFF_TOPIC.search(item.title):
+        return -1
     # Newsletter/digest wrappers and competition promos are not discrete events.
     if re.match(r"^(the download|weekly|daily brief|roundup|podcast|listen|"
                 r"our \d{4} .*competition|innovators under \d+)", item.title, re.I):
@@ -69,11 +87,12 @@ def _score(item: Item) -> int:
     has_entity = bool(ENTITY_SIGNALS.search(item.title))
     if has_entity:
         score += 2
-    # Community feeds: require either a named company in the title, or a
-    # strong business-event signal. Casual dev chatter stays out.
-    if item.source_id in ("hackernews", "gdelt"):
-        if not has_entity and score < 3:
-            return -1
+    # Every published item must be anchored in a named AI/tech company or in a
+    # strong business event. Generic headlines and community chatter stay out —
+    # previously this rule only applied to Hacker News / GDELT, which let a lot
+    # of off-topic wire copy through.
+    if not has_entity and score < 3:
+        return -1
     return score
 
 

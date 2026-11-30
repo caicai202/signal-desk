@@ -7,7 +7,13 @@ on:
   schedule:
     # 06:30 UTC = 14:30 Beijing / 22:30 ET previous day — before US morning reads.
     - cron: '30 6 * * *'
-  workflow_dispatch:  # manual trigger for testing
+  workflow_dispatch:  # manual trigger for testing / clean rebuilds
+    inputs:
+      purge:
+        description: 'Rebuild from an empty database (ignore the cached archive)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,14 +42,21 @@ jobs:
       # Date-stamped key + restore-keys lets each run save a fresh snapshot
       # while still restoring the most recent previous one.
       - name: Restore database cache
+        if: ${{ inputs.purge != true }}
         uses: actions/cache@v4
         with:
           path: |
             data/signals.db
             data/images
-          key: signal-desk-v2-db-${{ runner.os }}-${{ github.run_id }}
+          # v3: the v2 snapshots carry legacy low-quality events and junk
+          # entities. A new prefix guarantees a clean archive on the next run.
+          key: signal-desk-v3-db-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            signal-desk-v2-db-${{ runner.os }}-
+            signal-desk-v3-db-${{ runner.os }}-
+
+      - name: Start from an empty archive
+        if: ${{ inputs.purge == true }}
+        run: rm -rf data/signals.db data/images
 
       - name: Write config from secrets
         env:
