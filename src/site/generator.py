@@ -15,6 +15,68 @@ from ..config import Settings
 from ..storage import Brief, Database, Entity, Event, EventEntity
 
 
+# Transparency pages. Required by advertising programmes and useful to readers.
+# Plain and factual on purpose: no marketing copy, no invented promises.
+STATIC_PAGES = {
+    "about": {
+        "path": "/about/",
+        "title": "About Signal Desk",
+        "kicker": "About",
+        "lede": "Signal Desk is a searchable record of business events in the AI industry: financings, launches, executive moves, chip policy and the deals behind them.",
+        "sections": [
+            {"heading": "What we publish", "paragraphs": [
+                "Each dispatch is one discrete event, a link to the publisher that reported it, and a one-line editorial note explaining what is actually at stake. We do not republish articles. Headlines are collected from a fixed set of roughly forty business and technology publishers, checked against a source-quality gate, and deduplicated by story rather than by URL.",
+                "Events are grouped into dossiers by company, person and topic once there is enough coverage to justify a page. The Analysis section carries longer original write-ups on the entities with the deepest archive; those are written from the recorded events, not from wire copy.",
+            ]},
+            {"heading": "What we are not", "paragraphs": [
+                "This is not a newsroom and we do not do original reporting. It is not investment advice, and nothing here should be read as a recommendation to buy or sell a security. Where a headline is a rumour or an unconfirmed report, the dispatch says so.",
+            ]},
+            {"heading": "How often it updates", "paragraphs": [
+                "The archive is rebuilt every day at 06:30 UTC. Older entries are kept, so the dossiers accumulate history instead of resetting each morning. Corrections are made by updating the entry in place.",
+            ]},
+        ],
+    },
+    "privacy": {
+        "path": "/privacy/",
+        "title": "Privacy Policy",
+        "kicker": "Privacy",
+        "lede": "A short, plain account of what this site collects. The answer is: very little.",
+        "sections": [
+            {"heading": "Data you give us", "paragraphs": [
+                "Signal Desk has no accounts, no registration, no comments and no stored newsletter submissions. The search box runs entirely in your browser; nothing you type into it is sent to us.",
+            ]},
+            {"heading": "Technical logs", "paragraphs": [
+                "The site is served through Cloudflare. Like any web host, Cloudflare may process your IP address, browser type and requested URL in order to deliver pages and block abuse. We do not run first-party analytics and we do not set our own tracking cookies.",
+            ]},
+            {"heading": "Third-party advertising", "paragraphs": [
+                'We display advertising served by Google AdSense. Google and its partners may use cookies, including the DART cookie, to serve ads based on your visits to this and other websites. You can opt out of personalised advertising at <a href="https://adssettings.google.com">Google Ads Settings</a>, learn more at <a href="https://www.aboutads.info">aboutads.info</a>, and read <a href="https://policies.google.com/privacy">Google\'s privacy policy</a>, which governs that data.',
+                "We do not sell personal information and we do not share a reader list with advertisers — there is no reader list to share.",
+            ]},
+            {"heading": "Changes and questions", "paragraphs": [
+                'If this policy changes we will update this page. Questions about it can be sent through the <a href="/contact/">contact page</a>.',
+            ]},
+        ],
+    },
+    "contact": {
+        "path": "/contact/",
+        "title": "Contact",
+        "kicker": "Contact",
+        "lede": "Corrections, source questions and removal requests are welcome.",
+        "sections": [
+            {"heading": "Get in touch", "paragraphs": [
+                'The fastest route is to open an issue on our public repository: <a href="https://github.com/caicai202/signal-desk/issues">github.com/caicai202/signal-desk/issues</a>. Issues are public, so please do not include private information there.',
+            ]},
+            {"heading": "Corrections", "paragraphs": [
+                "If a dispatch misstates a fact, links to the wrong publisher, or attributes an event to the wrong company, include the page URL and the correction in the issue. We fix the underlying entry so the change also appears in the relevant dossier.",
+            ]},
+            {"heading": "Advertising and policy enquiries", "paragraphs": [
+                "Use the same issue tracker and mark the issue as an enquiry. We read every issue and reply within a few days.",
+            ]},
+        ],
+    },
+}
+
+
 class SiteGenerator:
     def __init__(self, settings: Settings, db: Database):
         self.settings = settings
@@ -321,8 +383,13 @@ class SiteGenerator:
             "month_label": month_start.strftime("%B %Y"),
         })
 
+        # Static transparency pages
+        for slug, page in STATIC_PAGES.items():
+            self._write(f"{slug}/index.html", "page.html", {**base_ctx, "page": page})
+
         # Sitemap & robots
-        urls = ["/", "/trending/", "/briefs/"] + [f"/events/{e.id}.html" for e in events]
+        urls = ["/", "/trending/", "/briefs/"] + [p["path"] for p in STATIC_PAGES.values()]
+        urls += [f"/events/{e.id}.html" for e in events]
         urls += [f"/briefs/{ent.slug}.html" for _, ent in brief_entities]
         for e in entities:
             if entity_stats[e.id]["count"] < 2:
@@ -344,6 +411,16 @@ class SiteGenerator:
     def _write(self, rel: str, template: str, ctx: dict) -> None:
         path = self.out / rel
         path.parent.mkdir(parents=True, exist_ok=True)
+        # base.html needs the real request path for a correct canonical URL.
+        # Without this every page claimed to be the homepage and Google would
+        # treat the whole archive as duplicate content.
+        if rel == "index.html":
+            request_path = "/"
+        elif rel.endswith("/index.html"):
+            request_path = "/" + rel[: -len("index.html")]
+        else:
+            request_path = "/" + rel
+        ctx = {**ctx, "request_path": ctx.get("request_path", request_path)}
         path.write_text(self.templates.get_template(template).render(**ctx), encoding="utf-8")
 
 

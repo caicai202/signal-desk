@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} — {{ site.name }}{% endblock %}
+{% block description %}{{ page.lede }}{% endblock %}
+{% block content %}
+<article class="article">
+  <div class="kicker">{{ page.kicker }}</div>
+  <h1 class="article-title">{{ page.title }}</h1>
+  <p class="lede">{{ page.lede }}</p>
+  <div class="rule"></div>
+  <div class="article-body">
+  {% for section in page.sections %}
+    <h2>{{ section.heading }}</h2>
+    {% for para in section.paragraphs %}<p>{{ para|safe }}</p>{% endfor %}
+  {% endfor %}
+  </div>
+</article>
+{% endblock %}
