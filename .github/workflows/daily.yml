@@ -41,9 +41,9 @@ jobs:
           path: |
             data/signals.db
             data/images
-          key: signal-desk-db-${{ runner.os }}-${{ github.run_id }}
+          key: signal-desk-v2-db-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            signal-desk-db-${{ runner.os }}-
+            signal-desk-v2-db-${{ runner.os }}-
 
       - name: Write config from secrets
         env:
