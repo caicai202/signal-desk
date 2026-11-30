@@ -1,0 +1,130 @@
+"""End-to-end pipeline runner."""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+
+from sqlalchemy import select
+
+from ..config import Settings
+from ..sources.base import Item
+from ..storage import Database, Event, EventEntity
+from .entities import EntityExtractor
+from .fetch import FetchReport, dedupe, fetch_all
+from .filter import filter_items
+from .rewrite import rewrite_item
+
+
+@dataclass
+class RunReport:
+    fetch: FetchReport
+    new_events: int
+    published: int
+    entities_linked: int
+    filtered_out: int = 0
+
+    def summary(self) -> str:
+        return (
+            f"{self.fetch.summary()} · {self.filtered_out} filtered · "
+            f"{self.new_events} new events · {self.published} published · "
+            f"{self.entities_linked} entity links"
+        )
+
+
+def run_pipeline(
+    settings: Settings,
+    db: Database,
+    source_ids: list[str] | None = None,
+    items: list[Item] | None = None,
+    publish: bool = True,
+) -> RunReport:
+    """Fetch (or accept provided items), process, and optionally publish."""
+    report = fetch_all(settings, source_ids) if items is None else None
+    raw = items if items is not None else (report.all_items if report else [])
+    relevant, filtered_out = filter_items(raw)
+    clean = dedupe(relevant)
+
+    new_events = db.save_items(clean)
+    extractor = EntityExtractor(settings, db)
+
+    # Read a snapshot of draft events, then close the session before any writes.
+    with db.session() as s:
+        rows = s.scalars(
+            select(Event).where(Event.status == "draft").order_by(Event.published.desc())
+        ).all()
+        snapshot = [
+            {
+                "id": e.id, "source_id": e.source_id, "source_name": e.source_name,
+                "title": e.title, "url": e.url, "summary": e.summary,
+                "editor_note": e.editor_note,
+                "published": e.published, "category": e.category, "score": e.score,
+            }
+            for e in rows
+        ]
+
+    # Pre-compute entity names on the main thread. The extractor writes to the
+    # DB (ensure_entity), so calling it from worker threads causes UNIQUE races.
+    mentions_by_event = {
+        row["id"]: extractor.extract(f"{row['title']} {row['summary']}")
+        for row in snapshot
+    }
+    entity_names = {
+        eid: [m.name for m in mentions] for eid, mentions in mentions_by_event.items()
+    }
+
+    def _rewrite(row: dict) -> tuple[str, object]:
+        item = Item(
+            source_id=row["source_id"], source_name=row["source_name"],
+            title=row["title"], url=row["url"], summary=row["summary"],
+            editor_note=row["editor_note"] or "", published=row["published"],
+            category=row["category"], score=row["score"],
+        )
+        return row["id"], rewrite_item(item, settings, entity_names.get(row["id"], []))
+
+    # LLM calls are the bottleneck (~7s each). Run them concurrently; SQLite
+    # writes stay on the main thread below.
+    rewrites: dict[str, object] = {}
+    if publish and snapshot:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for event_id, rewrite in pool.map(_rewrite, snapshot):
+                rewrites[event_id] = rewrite
+
+    published = 0
+    links = 0
+    for row in snapshot:
+        mentions = mentions_by_event.get(row["id"], [])
+        entity_ids = [getattr(m, "db_id", None) for m in mentions]
+        entity_ids = [eid for eid in entity_ids if eid]
+        rewrite = rewrites.get(row["id"])
+
+        # One short write transaction per event — avoids long-lived read locks.
+        with db.session() as s:
+            event = s.get(Event, row["id"])
+            if event:
+                for eid in entity_ids:
+                    exists = s.scalar(
+                        select(EventEntity).where(
+                            EventEntity.event_id == event.id,
+                            EventEntity.entity_id == eid,
+                        )
+                    )
+                    if not exists:
+                        s.add(EventEntity(event_id=event.id, entity_id=eid))
+                        links += 1
+                if rewrite:
+                    note = row["editor_note"] or ""
+                    event.rewritten = rewrite.body
+                    event.so_what = note or rewrite.so_what
+                    if note:
+                        event.editor_note = note
+                    event.status = "published"
+                    published += 1
+            s.commit()
+
+    return RunReport(
+        fetch=report if report else FetchReport([]),
+        new_events=new_events,
+        published=published,
+        entities_linked=links,
+        filtered_out=filtered_out,
+    )

@@ -1,0 +1,331 @@
+"""Static site generator — SEO-first HTML, no JS build step required."""
+from __future__ import annotations
+
+import json
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import Settings
+from ..storage import Database, Entity, Event, EventEntity
+
+
+class SiteGenerator:
+    def __init__(self, settings: Settings, db: Database):
+        self.settings = settings
+        self.db = db
+        self.out = settings.out_dir
+        self.templates = Environment(
+            loader=FileSystemLoader(Path(__file__).parent / "templates"),
+            autoescape=select_autoescape(["html", "xml"]),
+        )
+        self.templates.filters["date"] = _date_filter
+
+    def generate(self) -> int:
+        if self.out.exists():
+            shutil.rmtree(self.out)
+        (self.out / "events").mkdir(parents=True, exist_ok=True)
+        (self.out / "companies").mkdir(parents=True, exist_ok=True)
+        (self.out / "topics").mkdir(parents=True, exist_ok=True)
+        (self.out / "people").mkdir(parents=True, exist_ok=True)
+        # Copy persistent original images into the published site after the wipe.
+        image_src = self.settings.db_path.parent / "images"
+        if image_src.exists():
+            shutil.copytree(image_src, self.out / "images", dirs_exist_ok=True)
+
+        with self.db.session() as s:
+            events = list(s.scalars(
+                select(Event).where(Event.status == "published")
+                .order_by(Event.published.desc())
+            ).all())
+            entities = list(s.scalars(select(Entity)).all())
+            event_entity = list(s.scalars(select(EventEntity)).all())
+
+        # index event -> entity names
+        events_by_entity: dict[int, list[Event]] = {}
+        entities_by_event: dict[str, list[Entity]] = {}
+        id_to_entity = {e.id: e for e in entities}
+        id_to_event = {e.id: e for e in events}
+        for link in event_entity:
+            ev = id_to_event.get(link.event_id)
+            ent = id_to_entity.get(link.entity_id)
+            if not ev or not ent:
+                continue
+            events_by_entity.setdefault(ent.id, []).append(ev)
+            entities_by_event.setdefault(ev.id, []).append(ent)
+
+        # ---- Derived data for retention features ----
+        from collections import Counter
+        from datetime import datetime, timedelta, timezone
+
+        now = datetime.now(timezone.utc)
+        week_ago = (now - timedelta(days=7)).replace(tzinfo=None)
+
+        trending = sorted(
+            [(e, len(events_by_entity.get(e.id, []))) for e in entities
+             if e.kind == "company" and len(events_by_entity.get(e.id, [])) >= 2],
+            key=lambda x: x[1], reverse=True,
+        )[:8]
+        category_counts = Counter(e.category for e in events)
+        this_week = sum(
+            1 for e in events
+            if e.published and (
+                e.published.replace(tzinfo=None) if e.published.tzinfo else e.published
+            ) >= week_ago
+        )
+
+        # ---- Entity dossiers: stats, timeline, co-occurring entities ----
+        from collections import defaultdict
+
+        entity_stats: dict[int, dict] = {}
+        for ent in entities:
+            evs = events_by_entity.get(ent.id, [])
+            if not evs:
+                entity_stats[ent.id] = {
+                    "count": 0, "first": None, "last": None,
+                    "categories": [], "monthly": [], "co_occurring": [],
+                }
+                continue
+            dates = sorted(
+                (e.published.replace(tzinfo=None) if e.published and e.published.tzinfo
+                 else e.published for e in evs if e.published)
+            )
+            cat_counter = Counter(e.category for e in evs)
+            monthly_counter = Counter(d.strftime("%Y-%m") for d in dates)
+            # co-occurrence: entities sharing the same events
+            co_counter: Counter = Counter()
+            for ev in evs:
+                for other in entities_by_event.get(ev.id, []):
+                    if other.id != ent.id:
+                        co_counter[other.id] += 1
+            # Only link to entities that actually have a dossier page; links
+            # to stripped single-event entities would be dead ends.
+            co_occurring = [
+                (id_to_entity[eid], count)
+                for eid, count in co_counter.most_common(20)
+                if len(events_by_entity.get(eid, [])) >= 2
+            ][:6]
+            entity_stats[ent.id] = {
+                "count": len(evs),
+                "first": dates[0] if dates else None,
+                "last": dates[-1] if dates else None,
+                "categories": cat_counter.most_common(),
+                "monthly": sorted(monthly_counter.items())[-8:],
+                "co_occurring": co_occurring,
+            }
+
+        # ---- Ranking transparency: why the lead story leads ----
+        def lead_reason(ev: Event) -> str:
+            linked = entities_by_event.get(ev.id, [])
+            names = [e.name for e in linked if e.kind == "company"]
+            if ev.category == "venture" and "$" in ev.title:
+                return "Largest financing event in today's feed"
+            if names:
+                return f"Most-covered company in today's feed: {names[0]}"
+            return "Highest editorial signal across today's sources"
+
+        # Lead with the newest event that has a real preview image — the
+        # homepage hero needs a visual anchor. Fall back to newest if none.
+        featured = next((e for e in events[:40] if e.image_path), None) or (events[0] if events else None)
+        why_lead = lead_reason(featured) if featured else ""
+
+        # ---- Trend data for the trends page ----
+        now_naive = now.replace(tzinfo=None)
+        month_start = now_naive.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_events = [
+            e for e in events if e.published and (
+                e.published.replace(tzinfo=None) if e.published.tzinfo else e.published
+            ) >= month_start
+        ]
+        monthly_companies = sorted(
+            [
+                (ent, sum(
+                    1 for ev in events_by_entity.get(ent.id, [])
+                    if ev.published and (
+                        ev.published.replace(tzinfo=None) if ev.published.tzinfo else ev.published
+                    ) >= month_start
+                ))
+                for ent in entities if ent.kind == "company"
+            ],
+            key=lambda x: x[1], reverse=True,
+        )
+        monthly_companies = [(e, c) for e, c in monthly_companies if c > 0][:12]
+
+        weekly_counts: list[tuple[str, int]] = []
+        for i in range(7, -1, -1):
+            start = (now_naive - timedelta(days=7 * i + 7))
+            end = (now_naive - timedelta(days=7 * i))
+            label = start.strftime("%b %d")
+            count = sum(
+                1 for e in events if e.published and (
+                    start <= (e.published.replace(tzinfo=None) if e.published.tzinfo else e.published) < end
+                )
+            )
+            weekly_counts.append((label, count))
+
+        source_counts = Counter(e.source_name for e in events).most_common(10)
+
+        # Search index for client-side filtering (no backend needed)
+        search_index = [
+            {
+                "id": e.id,
+                "title": e.title,
+                "summary": e.so_what or e.summary,
+                "category": e.category,
+                "source": e.source_name,
+                "date": e.published.strftime("%Y-%m-%d") if e.published else "",
+                "entities": [x.name for x in entities_by_event.get(e.id, [])],
+            }
+            for e in events
+        ]
+
+        base_ctx = {
+            "site": self.settings.site,
+            "site_url": self.settings.site_url.rstrip("/"),
+            "adsense": self.settings.adsense,
+            "nav": self.settings.navigation or self.settings.site.get("navigation", []),
+            "updated": now.strftime("%B %d, %Y"),
+        }
+
+        # Homepage / daily digest
+        self._write("index.html", "index.html", {
+            **base_ctx,
+            "events": events[:80],
+            "featured": featured,
+            "why_lead": why_lead,
+            "featured_coverage": _coverage_count(featured, entities_by_event, events_by_entity) if featured else 0,
+            "total": len(events),
+            "trending": trending,
+            "categories": category_counts.most_common(),
+            "this_week": this_week,
+            "search_json": json.dumps(search_index, ensure_ascii=False),
+        })
+
+        # Event pages
+        for ev in events:
+            linked = entities_by_event.get(ev.id, [])
+            related: dict[str, Event] = {}
+            for ent in linked:
+                for other in events_by_entity.get(ent.id, []):
+                    if other.id != ev.id:
+                        related[other.id] = other
+            self._write(f"events/{ev.id}.html", "event.html", {
+                **base_ctx,
+                "event": ev,
+                "entities": [x for x in linked if entity_stats[x.id]["count"] >= 2],
+                "related": list(related.values())[:6],
+                "jsonld": _event_jsonld(ev, self.settings),
+            })
+
+        # Entity pages (companies / topics / people).
+        # Only entities with 2+ events get a page: single-event dossiers are
+        # thin content that drags down site quality in Google's eyes. They
+        # still appear as tags on the event pages themselves.
+        for ent in entities:
+            if entity_stats[ent.id]["count"] < 2:
+                continue
+            folder = {"company": "companies", "topic": "topics", "person": "people"}.get(ent.kind, "topics")
+            self._write(f"{folder}/{ent.slug}.html", "entity.html", {
+                **base_ctx,
+                "entity": ent,
+                "events": events_by_entity.get(ent.id, []),
+                "stats": entity_stats[ent.id],
+                "jsonld": _entity_jsonld(ent, self.settings),
+            })
+
+        # Index pages — only entities that have a real dossier page
+        dossier_entities = [e for e in entities if entity_stats[e.id]["count"] >= 2]
+        self._write("companies/index.html", "listing.html", {
+            **base_ctx, "title": "Companies", "entities": [e for e in dossier_entities if e.kind == "company"],
+        })
+        self._write("topics/index.html", "listing.html", {
+            **base_ctx, "title": "Topics", "entities": [e for e in dossier_entities if e.kind == "topic"],
+        })
+        self._write("people/index.html", "listing.html", {
+            **base_ctx, "title": "People", "entities": [e for e in dossier_entities if e.kind == "person"],
+        })
+
+        # Trends page — indexable statistics
+        (self.out / "trending").mkdir(parents=True, exist_ok=True)
+        self._write("trending/index.html", "trending.html", {
+            **base_ctx,
+            "monthly_companies": monthly_companies,
+            "weekly_counts": weekly_counts,
+            "source_counts": source_counts,
+            "categories": category_counts.most_common(),
+            "total": len(events),
+            "this_month": len(month_events),
+            "month_label": month_start.strftime("%B %Y"),
+        })
+
+        # Sitemap & robots
+        urls = ["/", "/trending/"] + [f"/events/{e.id}.html" for e in events]
+        for e in entities:
+            if entity_stats[e.id]["count"] < 2:
+                continue
+            folder = {"company": "companies", "topic": "topics", "person": "people"}.get(e.kind, "topics")
+            urls.append(f"/{folder}/{e.slug}.html")
+        xml = self.templates.get_template("sitemap.xml").render(
+            site_url=self.settings.site_url.rstrip("/"),
+            urls=urls,
+            lastmod=datetime.utcnow().strftime("%Y-%m-%d"),
+        )
+        (self.out / "sitemap.xml").write_text(xml, encoding="utf-8")
+        (self.out / "robots.txt").write_text(
+            f"User-agent: *\nAllow: /\nSitemap: {self.settings.site_url.rstrip('/')}/sitemap.xml\n",
+            encoding="utf-8",
+        )
+        return len(list(self.out.rglob("*.html")))
+
+    def _write(self, rel: str, template: str, ctx: dict) -> None:
+        path = self.out / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.templates.get_template(template).render(**ctx), encoding="utf-8")
+
+
+def _coverage_count(featured, entities_by_event, events_by_entity) -> int:
+    """How many distinct outlets reported on the same companies as the lead story."""
+    company_ids = {
+        ent.id for ent in entities_by_event.get(featured.id, []) if ent.kind == "company"
+    }
+    if not company_ids:
+        return 1
+    outlets = set()
+    for cid in company_ids:
+        for ev in events_by_entity.get(cid, []):
+            outlets.add(ev.source_name)
+    return max(1, len(outlets))
+
+
+def _date_filter(value):
+    if isinstance(value, datetime):
+        return value.strftime("%b %d, %Y")
+    return str(value or "")
+
+
+def _event_jsonld(ev: Event, settings: Settings) -> str:
+    data = {
+        "@context": "https://schema.org",
+        "@type": "NewsArticle",
+        "headline": ev.title,
+        "datePublished": ev.published.isoformat() if ev.published else "",
+        "description": ev.so_what or ev.summary,
+        "articleSection": ev.category,
+        "publisher": {"@type": "Organization", "name": settings.site.get("name", "")},
+        "mainEntityOfPage": f"{settings.site_url.rstrip('/')}/events/{ev.id}.html",
+    }
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _entity_jsonld(ent: Entity, settings: Settings) -> str:
+    data = {
+        "@context": "https://schema.org",
+        "@type": "ProfilePage" if ent.kind == "person" else "CollectionPage",
+        "name": ent.name,
+        "description": ent.description,
+    }
+    return json.dumps(data, ensure_ascii=False)

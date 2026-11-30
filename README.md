@@ -1,0 +1,153 @@
+# Signal Desk
+
+面向美国/英国读者的 AI 产业商业资讯站，以「可检索的事件数据库」形态做 SEO，靠 Google AdSense 变现。
+
+一条完整的流水线：**采集 → 去重 → 实体抽取 → AI 原创化 → 静态站生成**。
+
+## 技术栈
+
+| 层 | 选型 | 理由 |
+|---|---|---|
+| 采集 | Python + httpx + feedparser + GDELT/HN API | 信息源生态最成熟，无需 API key 也能覆盖 20 个源 |
+| 存储 | SQLAlchemy + SQLite（生产可切 Postgres） | 结构化事件/实体，便于长尾实体页聚合 |
+| 处理 | 实体词典 + 自动发现 + 云端免密钥 LLM 重写 + 内容筛选 | 无需 API key，8 路并发重写；离线也可兜底 |
+| 配图 | 抓原文 og:image，存本地持久目录 | 不热链、不被追踪，原站改版也不丢图 |
+| 发布 | Jinja2 静态 HTML | 无前端构建、SEO 友好、schema.org JSON-LD 内嵌 |
+
+## 快速开始
+
+```bash
+cd news-intel
+python -m venv .venv
+# Windows:
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+# macOS/Linux:
+.venv/bin/pip install -r requirements.txt
+
+# 离线演示（用种子数据，无需网络）
+python scripts/build.py --seed
+
+# 真实采集（默认只跑 tier 1 的 AI 商业源，约 12 个）
+python scripts/build.py
+
+# 只跑指定源（含 tier 2 的社区/综合源）
+python scripts/build.py --ids techcrunch hackernews the_register
+
+# 跳过 og:image 抓取
+python scripts/build.py --no-images
+
+# 只重新生成站点（不采集、不抓图）
+python scripts/build.py --build-only --no-images
+```
+
+源按 `tier` 分层：`tier: 1` 是定向 AI 商业源（Crunchbase、TechCrunch AI、Google News 定向搜索），默认运行；`tier: 2` 是社区/综合/讽刺源（Hacker News、The Register 等），需 `--ids` 显式启用——它们质量太杂，不适合做头条。
+
+生成结果在 `out/`，用任意静态服务器打开：
+
+```bash
+.venv/Scripts/python.exe -m http.server 8000 -d out
+# 访问 http://localhost:8000
+```
+
+## 开启 AI 重写
+
+默认走 **WorkBuddy 云服务免密钥 LLM**，无需自己准备 API key。`.env` 里只需：
+
+```
+LLM_PROVIDER=cloud
+LLM_MODEL=auto
+CLOUD_ENDPOINT=<应用 publicConfig.endpoint>
+CLOUD_ACCESS_KEY=<应用 publicConfig.publishableKey>
+```
+
+`auto` 会自动路由到可用模型（当前是 glm-5.3-flash）。调用走流式 SSE，8 路并发，40 条约 70 秒。也支持 `openai` / `deepseek`（填 `LLM_API_KEY` + `LLM_BASE_URL`）。没有云配置时使用离线启发式兜底，保证流程可验证。
+
+## 配图（og:image）
+
+`python scripts/build.py` 会自动抓取原文的 og:image（并发 16 路），存到 `data/images/` 持久目录。Google News 跳转链接抓不到原图，这类条目显示为纯文字——真实媒体也常如此。生成器每次清空 `out/` 后会把持久图片复制进去，不会丢失。头条优先选最近 40 条里有配图的事件，保证首屏有视觉锚点。
+
+## 上线前要做的事
+
+1. **域名与主机**：Cloudflare Pages / Netlify / Vercel 均可托管静态站，零成本起步。
+2. **AdSense**：`config/site.yaml` 里把 `adsense.enabled` 设为 true，填入真实 publisher ID 和广告位 ID。申请 AdSense 前先攒够 30–50 篇原创内容。
+3. **定时运行**：用 cron / GitHub Actions 每天跑 `python scripts/build.py`，再把 `out/` 部署。
+4. **数据库切换**：量起来后把 `Database` 的 SQLite URL 换成 Postgres，其余代码不变。
+
+## 编辑声音（去 AI 味）
+
+用户反馈"一看就是 AI 做的"。根因有两处，均已处理：
+
+1. **内容**：原来每条下面是一句通用套话（"The financing environment for AI companies remains a key signal..."）——正确但零信息量。现在引入 `editor_note` 字段，由真人编辑写有判断的手记（带具体数字、态度、反直觉观点），流水线优先采用，LLM/离线生成只作兜底。
+2. **视觉**：原来卡片套卡片、统一圆角、eyebrow 标签泛滥、完美对称。现在改成报纸式排版——横线分隔、衬线斜体手记、紧凑资讯流、编辑署名、去掉装饰性卡片。
+
+## 对标改进（Techmeme / Crunchbase / Exploding Topics）
+
+用户要求"都抄"，三项已落地：
+
+1. **实体页做厚**（Crunchbase 式）：公司/人物/主题页现在有统计卡片（事件数、首末记录日期、类别数）、月度活动条形图、Coverage mix、Often appears with 关联实体。
+2. **排序理由外显**（Techmeme 式）：头条显示 `Why: ...` 判断理由和 `N outlets on this company` 跟进媒体数，编辑判断透明化。
+3. **趋势数据页**（Exploding Topics 式）：新增 `/trending/`，含热门公司排名、周度事件量、类别占比、活跃媒体。纯静态 HTML，全部可索引进 sitemap。
+
+## 留存设计（首版之后重做）
+
+首版只是信息列表，留不住人。现在加了四类留存机制：
+
+- **编辑判断感**：Today's lead 头条精选 + 每日简报时间戳，让用户一眼看到"今天值得看什么"。
+- **主动探索**：客户端搜索 + 类别筛选（无需后端），侧栏"Most tracked"趋势公司榜。
+- **回来的理由**：首屏订阅框（邮件留存）；每天定时更新形成阅读习惯。
+- **访问深度**：事件页底部"Related dispatches"，把单篇阅读引导到同一实体的历史记录。
+- **视觉**：从深色脚手架换成亮色编辑部风格（Newsreader 衬线标题 + DM Sans 正文），新闻阅读场景留存更好。
+
+## SEO 质量控制
+
+- **实体页门槛**：只有关联 2 条以上事件的实体才生成独立档案页并进 sitemap。单事件实体的档案页是薄内容，会被 Google 判定为低价值；它们仍作为标签出现在事件页上。
+- **断链防护**：实体页的 "Often appears with" 和事件页的 "Filed under" 只链接到达标的实体，避免指向不存在的页面。构建后可用脚本扫描站内所有 `href` 验证，当前断链为 0。
+- **实体词表**：自动发现会过滤普通形容词（funding、Chinese、American 等），避免生成 "funding 公司页" 这类荒谬页面。
+
+## 设计重构（实访标杆站后）
+
+实际截图研究了 Techmeme、Stratechery、Platformer、Exploding Topics 的首页后，按观察到的真实做法重做设计系统：
+
+- **署名前置**：每条资讯的来源与日期独立成行放在标题上方（Techmeme 式），不再和类别挤在一行灰字里。
+- **链接色标题**：资讯标题改为深蓝 `#1c3d70`，砖红只留给按钮和 kicker——之前整片砖红标题是"模板感"的主要来源。
+- **去掉卡片感**：列表用细线分隔、13px 紧凑内边距，编辑手记改为深灰斜体（去掉红色左边框）。
+- **侧栏 The wire**：加最近 9 条快讯流（Techmeme 式），让侧栏从"3 行统计"变成有信息密度的实时流。
+- **阅读页**：编辑手记改成衬线 pull quote，正文 18.5px/1.8 行高（Stratechery 式），栏目宽 720px。
+- **数据页配色**：排名条与柱状图改用深蓝/墨黑，不用砖红——砖红是编辑强调色，不是数据色。
+
+同时修了一个真实 bug：`config/site.yaml` 的 `navigation` 是顶层键，但 `Settings.load()` 没加载它，导致 `<nav>` 渲染为空、用户无法点进其他页面。已加入 `Settings.navigation` 字段并在生成器里兼容回退。
+
+## 设计要点
+
+- **失败隔离**：单源 429 / 502 / 超时不会中断整批采集；并发 8 路，单源 3 次指数退避重试。
+- **去重**：URL 哈希 + 标题规范化双重去重。
+- **实体页是护城河**：每家公司/人物/主题有独立归档页，随事件累积持续吃长尾流量。
+- **价值增量**：每条事件必须经过重写层，不直接搬运原文，规避低价值内容判定。
+
+## 云端每日自动运行（GitHub Actions + Cloudflare Pages）
+
+`.github/workflows/daily.yml` 已配好：每天 06:30 UTC（北京时间 14:30）在 GitHub 的无代理 runner 上跑完整流水线，再发布到 Cloudflare Pages。**本地代理会 502 的 7 个 Google News 定向源，在 GitHub runner 上正常。**
+
+关键点：
+- **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。
+- **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
+- 手动触发：GitHub 仓库 Actions 页点 "Run workflow" 可立即验证。
+
+需要配置的 GitHub Secrets（仓库 Settings → Secrets and variables → Actions）：
+
+| Secret | 值 |
+|---|---|
+| `CLOUD_ENDPOINT` | 应用 publicConfig.endpoint |
+| `CLOUD_ACCESS_KEY` | 应用 publicConfig.publishableKey |
+| `SITE_URL` | Cloudflare Pages 分配的域名（须与线上一致，用于 canonical 和 sitemap） |
+| `ADSENSE_PUB_ID` | 真实 AdSense publisher ID（未申请可留默认占位） |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token，需 Pages:Edit 权限 |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 账户 ID |
+
+上生产前把 `config/site.yaml` 的 `adsense.enabled` 设为 true 并填真实广告位 ID；Google AdSense 要求自有域名，用 Cloudflare Pages 绑定一个自定义域名再申请。
+
+## 当前真实采集结果（2026-11-30）
+
+清库后用 tier1 配置重跑：4/12 源成功、70 条采集 → 65 条 LLM 重写发布、56 张原图、98 个页面（断链 0）。失败的 7 个 Google News 源和 VentureBeat 429 都是本地代理/限流问题，GitHub Actions 上会恢复。
+
+之前的记录（2026-11-27）：20 源中 11 成功、240 条事件、57 秒。

@@ -1,0 +1,105 @@
+"""Structured API adapters: Hacker News and GDELT."""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+
+import httpx
+
+from .base import BaseSource, Item, UA
+
+
+class HackerNewsSource(BaseSource):
+    """Fetch top stories above a score threshold via Firebase public API."""
+
+    BASE = "https://hacker-news.firebaseio.com/v0"
+
+    def _fetch(self) -> list[Item]:
+        top_ids = self.get(f"{self.BASE}/topstories.json").json()[:100]
+        threshold = float(self.cfg.get("min_score", 80))
+
+        def get_story(sid: int) -> dict | None:
+            try:
+                resp = httpx.get(
+                    f"{self.BASE}/item/{sid}.json",
+                    timeout=self.settings.fetch_timeout,
+                    headers={"User-Agent": UA},
+                )
+                resp.raise_for_status()
+                return resp.json()
+            except Exception:  # noqa: BLE001 - skip individual failures
+                return None
+
+        stories: list[dict] = []
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            futures = [pool.submit(get_story, sid) for sid in top_ids]
+            for future in as_completed(futures):
+                story = future.result()
+                if story:
+                    stories.append(story)
+
+        stories.sort(key=lambda x: x.get("score", 0), reverse=True)
+        items: list[Item] = []
+        for story in stories:
+            if story.get("deleted") or story.get("type") != "story":
+                continue
+            score = float(story.get("score", 0))
+            if score < threshold:
+                continue
+            title = story.get("title", "")
+            if "ask hn" in title.lower():
+                continue
+            items.append(
+                self._item(
+                    title=title,
+                    url=story.get("url") or f"https://news.ycombinator.com/item?id={story.get('id')}",
+                    summary="",
+                    score=score,
+                    published=datetime.fromtimestamp(story.get("time", 0), tz=timezone.utc),
+                )
+            )
+            if len(items) >= self.max_items:
+                break
+        return items
+
+
+class GDELTSource(BaseSource):
+    """GDELT 2.0 DOC API — global newswire, English only."""
+
+    BASE = "https://api.gdeltproject.org/api/v2/doc/doc"
+
+    def _fetch(self) -> list[Item]:
+        params = {
+            "query": self.cfg.get("query", "AI sourcelang:english"),
+            "mode": "artlist",
+            "format": "json",
+            "maxrecords": str(self.max_items),
+            "timespan": "2d",
+            "sort": "datedesc",
+        }
+        resp = self.get(self.BASE, params=params)
+        data = resp.json()
+        items: list[Item] = []
+        for article in data.get("articles", []):
+            url = article.get("url", "")
+            if not url:
+                continue
+            published = None
+            raw_date = article.get("seendate", "")
+            if raw_date:
+                try:
+                    published = datetime.strptime(raw_date, "%Y%m%d%H%M%S").replace(
+                        tzinfo=timezone.utc
+                    )
+                except ValueError:
+                    pass
+            items.append(
+                self._item(
+                    title=article.get("title", ""),
+                    url=url,
+                    summary=article.get("language", ""),
+                    source_name=article.get("sourcecountry", "GDELT"),
+                    published=published,
+                )
+            )
+        return items

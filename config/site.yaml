@@ -1,0 +1,61 @@
+site:
+  name: Signal Desk
+  tagline: The business of AI, tracked.
+  description: >-
+    A searchable record of deals, launches, people and policy in the AI industry.
+    Updated daily, organized by company and topic.
+  language: en-US
+  url: https://signaldesk.example.com
+  author: Signal Desk Research
+
+navigation:
+  - {label: Latest, path: /}
+  - {label: Trends, path: /trending/}
+  - {label: Companies, path: /companies/}
+  - {label: Topics, path: /topics/}
+
+# AdSense: replace with real IDs before applying. Slots are only rendered when set.
+adsense:
+  publisher_id: ca-pub-0000000000000000
+  enabled: false
+  slots:
+    after_article: 1234567890
+    sidebar: 2345678901
+    in_feed: 3456789012
+
+# Entity gazetteer: known companies / people / topics to link events to.
+# Extraction also discovers unknown entities automatically.
+entities:
+  companies:
+    OpenAI: {slug: openai, kind: company, desc: AI research and product company}
+    Anthropic: {slug: anthropic, kind: company, desc: AI safety and research company}
+    Google: {slug: google, kind: company, desc: Alphabet subsidiary}
+    DeepMind: {slug: deepmind, kind: company, desc: AI research lab}
+    Meta: {slug: meta, kind: company, desc: Meta Platforms}
+    Microsoft: {slug: microsoft, kind: company, desc: Technology and cloud company}
+    Nvidia: {slug: nvidia, kind: company, desc: Semiconductor and AI compute company}
+    TSMC: {slug: tsmc, kind: company, desc: Semiconductor foundry}
+    AMD: {slug: amd, kind: company, desc: Semiconductor company}
+    Apple: {slug: apple, kind: company, desc: Consumer technology company}
+    Amazon: {slug: amazon, kind: company, desc: Cloud and commerce company}
+    Mistral: {slug: mistral, kind: company, desc: European AI lab}
+    xAI: {slug: xai, kind: company, desc: AI company}
+    Cohere: {slug: cohere, kind: company, desc: Enterprise AI company}
+    Perplexity: {slug: perplexity, kind: company, desc: AI search company}
+    Scale AI: {slug: scale-ai, kind: company, desc: AI data platform}
+    Databricks: {slug: databricks, kind: company, desc: Data and AI platform}
+    Hugging Face: {slug: hugging-face, kind: company, desc: Open-source AI platform}
+  people:
+    Sam Altman: {slug: sam-altman, kind: person, desc: OpenAI CEO}
+    Dario Amodei: {slug: dario-amodei, kind: person, desc: Anthropic CEO}
+    Demis Hassabis: {slug: demis-hassabis, kind: person, desc: DeepMind CEO}
+    Jensen Huang: {slug: jensen-huang, kind: person, desc: Nvidia CEO}
+    Sundar Pichai: {slug: sundar-pichai, kind: person, desc: Google CEO}
+    Mark Zuckerberg: {slug: mark-zuckerberg, kind: person, desc: Meta CEO}
+  topics:
+    AI regulation: {slug: ai-regulation, kind: topic, desc: Policy and rules governing AI}
+    AI Act: {slug: eu-ai-act, kind: topic, desc: European Union AI Act}
+    funding: {slug: funding, kind: topic, desc: Venture financing rounds}
+    acquisition: {slug: acquisition, kind: topic, desc: Mergers and acquisitions}
+    data center: {slug: data-center, kind: topic, desc: Compute infrastructure}
+    chips: {slug: chips, kind: topic, desc: Semiconductors and AI accelerators}

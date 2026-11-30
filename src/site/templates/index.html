@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}{{ site.name }} — {{ site.tagline }}{% endblock %}
+{% block description %}{{ site.description }}{% endblock %}
+{% block og_title %}{{ site.name }} — {{ site.tagline }}{% endblock %}
+{% block content %}
+
+<div class="masthead">
+<div class="kicker-plain">{{ updated }}</div>
+<h1 style="margin-top:6px">{{ site.tagline }}</h1>
+<p class="lede" style="margin:8px 0 0">{{ site.description }}</p>
+<div class="statline"><b>{{ total }}</b> events in the archive &nbsp;·&nbsp; <b>{{ this_week }}</b> filed this week &nbsp;·&nbsp; updated every day</div>
+</div>
+
+{% if featured %}
+<a href="/events/{{ featured.id }}.html" class="lead" style="display:block">
+{% if featured.image_path %}<img class="lead-image" src="{{ featured.image_path }}" alt="" loading="eager">{% endif %}
+<div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:14px">
+<div class="kicker">The lead</div>
+<span class="why">Why: {{ why_lead }}</span>
+<span class="why">{{ featured_coverage }} outlets on this company</span>
+</div>
+<h2>{{ featured.title }}</h2>
+<div class="byline" style="margin-bottom:9px"><strong>{{ featured.source_name }}</strong> &nbsp;·&nbsp; {{ featured.published|date }}</div>
+{% if featured.editor_note %}<div class="note-strong">{{ featured.editor_note }}</div>
+{% elif featured.so_what %}<div class="note-strong">{{ featured.so_what }}</div>{% endif %}
+</a>
+{% endif %}
+
+<div class="subscribe">
+<div>
+<h3>The daily brief, by email.</h3>
+<p>What moved, why it matters, and what we're watching. One message each morning.</p>
+</div>
+<form onsubmit="event.preventDefault();this.innerHTML='<span style=&quot;padding:9px 0;color:#2f6b4f&quot;>You\'re on the list.</span>';">
+<input type="email" placeholder="you@company.com" required aria-label="Email address">
+<button type="submit">Subscribe</button>
+</form>
+</div>
+
+<div class="section-head" style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">
+<h2 style="margin:0">Latest dispatches</h2>
+<span class="kicker-plain">filtered by company &amp; topic</span>
+</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px">
+<button class="filter-btn" data-cat="all" style="background:var(--ink);color:#fff;border-color:var(--ink)">All</button>
+{% for cat,count in categories %}
+<button class="filter-btn" data-cat="{{ cat }}">{{ cat }}</button>
+{% endfor %}
+</div>
+
+<div class="home-grid" id="feedWrap">
+<div id="feed">
+{% for ev in events %}
+{% if not featured or ev.id != featured.id %}
+<article class="story story-with-image" data-cat="{{ ev.category }}" data-text="{{ (ev.title ~ ' ' ~ (ev.editor_note or ev.so_what or '') ~ ' ' ~ ev.source_name)|lower }}">
+{% if ev.image_path %}<a href="/events/{{ ev.id }}.html" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
+<div class="story-main">
+<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
+<h3><a href="/events/{{ ev.id }}.html">{{ ev.title }}</a></h3>
+{% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
+{% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
+</div>
+</article>
+{% endif %}
+{% endfor %}
+<p id="noResults" style="display:none;color:var(--muted);padding:24px 0">Nothing matches that.</p>
+</div>
+
+<aside>
+<div style="position:sticky;top:18px">
+<div class="wire">
+<div class="kicker-plain" style="margin-bottom:4px">The wire</div>
+{% for ev in events[:9] %}
+<div class="wire-item">
+<div class="wire-time">{{ ev.published|date }}</div>
+<a href="/events/{{ ev.id }}.html">{{ ev.title }}</a>
+<div class="wire-src">{{ ev.source_name }}</div>
+</div>
+{% endfor %}
+</div>
+
+<div class="side-block">
+<div class="kicker-plain" style="margin-bottom:6px">Most tracked</div>
+{% for ent,count in trending %}
+<a class="side-link" href="/companies/{{ ent.slug }}.html"><span>{{ ent.name }}</span><span class="num">{{ count }}</span></a>
+{% endfor %}
+<div style="margin-top:10px"><a href="/companies/" style="font-size:11px;color:var(--link);font-weight:600">All companies →</a></div>
+</div>
+
+{% if adsense.enabled %}<div class="ad">Advertisement</div>{% endif %}
+<div class="side-block">
+<div class="kicker-plain" style="margin-bottom:6px">About this site</div>
+<p style="font-size:11.5px;color:var(--ink2);margin:0;line-height:1.6">A running record of the AI business — deals, launches, people and policy. Each story is filed under the companies and topics behind it.</p>
+<p style="font-size:10.5px;color:var(--muted);margin:9px 0 0">Edited by Signal Desk.</p>
+</div>
+</div>
+</aside>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  var stories=[].slice.call(document.querySelectorAll('.story'));
+  var query=(sessionStorage.getItem('sd_query')||'').toLowerCase();
+  sessionStorage.removeItem('sd_query');
+  var active='all';
+  var searchInput=document.getElementById('siteSearch');
+  if(query&&searchInput)searchInput.value=query;
+  function apply(){
+    var q=(searchInput?searchInput.value:query).toLowerCase().trim();
+    var shown=0;
+    stories.forEach(function(el){
+      var okCat=active==='all'||el.dataset.cat===active;
+      var okQ=!q||el.dataset.text.indexOf(q)>-1;
+      var ok=okCat&&okQ;
+      el.style.display=ok?'':'none';
+      if(ok)shown++;
+    });
+    document.getElementById('noResults').style.display=shown?'none':'block';
+  }
+  document.querySelectorAll('.filter-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      active=btn.dataset.cat;
+      document.querySelectorAll('.filter-btn').forEach(function(b){
+        var on=b===btn;
+        b.style.background=on?'var(--ink)':'#fff';
+        b.style.color=on?'#fff':'var(--ink2)';
+        b.style.borderColor=on?'var(--ink)':'var(--line)';
+      });
+      apply();
+    });
+  });
+  if(searchInput)searchInput.addEventListener('input',apply);
+  if(query)apply();
+})();
+</script>
+{% endblock %}

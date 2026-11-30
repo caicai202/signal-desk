@@ -1,0 +1,28 @@
+# Credentials — never commit
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Runtime data (persisted via Actions cache, not git)
+data/*.db
+data/*.db-*
+data/images/
+
+# Generated site (rebuilt by CI)
+out/*
+!out/.gitkeep
+
+# Local preview artifacts
+screenshots/
+research/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

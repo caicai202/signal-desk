@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Trends — {{ site.name }}{% endblock %}
+{% block description %}What's being tracked most: companies, event volume by week, and source coverage. Updated daily.{% endblock %}
+{% block content %}
+
+<div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:28px">
+<div class="kicker">Data, not headlines</div>
+<h1 style="margin-top:8px">What the archive says</h1>
+<p class="lede">A running count of what's being covered across {{ total }} events — the companies that keep appearing, the rhythm of the news cycle, and who's reporting it.</p>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:48px">
+
+<div>
+<div class="kicker" style="margin-bottom:14px">Most tracked companies · {{ month_label }}</div>
+{% set maxc = (monthly_companies|map(attribute=1)|max) or 1 %}
+{% for ent,count in monthly_companies %}
+<a href="/companies/{{ ent.slug }}.html" style="display:block;padding:11px 0;border-bottom:1px solid var(--line)">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+<span style="font-size:14px;font-weight:600">{{ loop.index }}. {{ ent.name }}</span>
+<span style="font-size:12px;color:var(--muted)">{{ count }} events</span>
+</div>
+<div style="height:5px;background:#e8e5de;border-radius:3px;overflow:hidden">
+<div style="height:100%;width:{{ (count / maxc * 100)|round|int }}%;background:{% if loop.index <= 3 %}var(--link){% else %}#8d8880{% endif %}"></div>
+</div>
+</a>
+{% endfor %}
+{% if not monthly_companies %}<p style="color:var(--muted)">No data yet.</p>{% endif %}
+</div>
+
+<div>
+<div class="kicker" style="margin-bottom:14px">Event volume by week</div>
+<div style="display:flex;align-items:end;gap:10px;height:150px;border-bottom:1px solid var(--ink);padding-bottom:0;margin-bottom:8px">
+{% set maxw = (weekly_counts|map(attribute=1)|max) or 1 %}
+{% for label,count in weekly_counts %}
+<div style="flex:1;text-align:center" title="{{ label }}: {{ count }} events">
+<div style="height:{{ (count / maxw * 120)|round|int }}px;background:var(--ink);min-height:2px;border-radius:3px 3px 0 0;opacity:{% if loop.last %}1{% else %}0.55{% endif %}"></div>
+</div>
+{% endfor %}
+</div>
+<div style="display:flex;gap:10px">
+{% for label,count in weekly_counts %}
+<div style="flex:1;text-align:center;font-size:9px;color:var(--muted)">{{ label }}</div>
+{% endfor %}
+</div>
+
+<div class="rule" style="margin:30px 0"></div>
+<div class="kicker" style="margin-bottom:14px">By category</div>
+{% for cat,count in categories %}
+<div style="display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #ece9e2">
+<span style="font-size:13px;text-transform:capitalize;min-width:80px">{{ cat }}</span>
+<div style="flex:1;height:5px;background:#e8e5de;border-radius:3px;overflow:hidden">
+<div style="height:100%;width:{{ (count / (total or 1) * 100)|round|int }}%;background:#8d8880"></div>
+</div>
+<span style="font-size:11px;color:var(--muted)">{{ count }}</span>
+</div>
+{% endfor %}
+</div>
+
+</div>
+
+<div class="rule" style="margin:38px 0"></div>
+<div class="kicker" style="margin-bottom:14px">Most active sources</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+{% for source,count in source_counts %}
+<span class="pill" style="font-size:12px">{{ source }} <span style="color:var(--muted)">{{ count }}</span></span>
+{% endfor %}
+</div>
+
+<p style="font-size:11px;color:var(--muted);margin-top:30px">Counts are based on events published in the archive. Updated {{ updated }}.</p>
+
+{% endblock %}

@@ -1,0 +1,103 @@
+"""Fetch orchestration: build adapters from config, run with delay and failure isolation."""
+from __future__ import annotations
+
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+
+from ..sources import (
+    BaseSource, FetchResult, GDELTSource, GoogleNewsSource,
+    HackerNewsSource, Item, RSSSource,
+)
+
+SOURCE_MAP = {
+    "rss": RSSSource,
+    "google_news": GoogleNewsSource,
+    "api": None,  # resolved by `api` key
+}
+
+API_MAP = {
+    "hackernews": HackerNewsSource,
+    "gdelt": GDELTSource,
+}
+
+
+def build_source(cfg: dict, settings) -> BaseSource | None:
+    kind = cfg.get("type", "rss")
+    if kind == "api":
+        cls = API_MAP.get(cfg.get("api", ""))
+    else:
+        cls = SOURCE_MAP.get(kind)
+    return cls(cfg, settings) if cls else None
+
+
+@dataclass
+class FetchReport:
+    results: list[FetchResult]
+
+    @property
+    def all_items(self) -> list[Item]:
+        return [item for r in self.results for item in r.items]
+
+    @property
+    def errors(self) -> list[FetchResult]:
+        return [r for r in self.results if not r.ok]
+
+    def summary(self) -> str:
+        ok = len(self.results) - len(self.errors)
+        total = len(self.all_items)
+        return f"{ok}/{len(self.results)} sources ok · {total} items fetched · {len(self.errors)} errors"
+
+
+def fetch_all(
+    settings,
+    source_ids: list[str] | None = None,
+    delay: float | None = None,
+) -> FetchReport:
+    """Fetch sources. By default only tier 1 (editorial AI-business feeds);
+    tier 2 (community/satirical/wire sources) is opt-in via --ids.
+    """
+    delay = settings.fetch_delay if delay is None else delay
+    selected = [
+        cfg for cfg in settings.sources
+        if (source_ids is None and int(cfg.get("tier", 1)) == 1)
+        or (source_ids is not None and cfg.get("id") in source_ids)
+    ]
+
+    def run_one(cfg: dict) -> FetchResult:
+        source = build_source(cfg, settings)
+        if source is None:
+            return FetchResult(cfg.get("id", "?"), cfg.get("name", "?"), [], "unknown source type")
+        if delay:
+            time.sleep(delay * hash(cfg.get("id", "")) % 5 / 5)  # stagger starts
+        return source.fetch()
+
+    results: list[FetchResult] = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(run_one, cfg): cfg for cfg in selected}
+        for future in as_completed(futures):
+            results.append(future.result())
+    # Preserve config order for deterministic output
+    order = {cfg.get("id"): i for i, cfg in enumerate(selected)}
+    results.sort(key=lambda r: order.get(r.source_id, 999))
+    return FetchReport(results)
+
+
+def dedupe(items: list[Item]) -> list[Item]:
+    """Drop duplicate URLs and near-duplicate titles."""
+    import re
+
+    seen_ids: set[str] = set()
+    seen_titles: set[str] = set()
+    out: list[Item] = []
+    for item in items:
+        if item.id in seen_ids:
+            continue
+        title_key = re.sub(r"[^a-z0-9]", "", item.title.lower())
+        if title_key and title_key in seen_titles:
+            continue
+        seen_ids.add(item.id)
+        if title_key:
+            seen_titles.add(title_key)
+        out.append(item)
+    return out

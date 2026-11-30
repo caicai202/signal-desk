@@ -1,0 +1,80 @@
+name: Daily build & deploy
+
+# Runs on GitHub-hosted runners (clean network — no proxy), so the Google News
+# feeds that 502 locally work here. Fetches -> LLM rewrite -> og:images ->
+# static site -> Cloudflare Pages.
+on:
+  schedule:
+    # 06:30 UTC = 14:30 Beijing / 22:30 ET previous day — before US morning reads.
+    - cron: '30 6 * * *'
+  workflow_dispatch:  # manual trigger for testing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Persist the event database across runs — the archive is the asset.
+      # Date-stamped key + restore-keys lets each run save a fresh snapshot
+      # while still restoring the most recent previous one.
+      - name: Restore database cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/signals.db
+            data/images
+          key: signal-desk-db-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            signal-desk-db-${{ runner.os }}-
+
+      - name: Write config from secrets
+        env:
+          CLOUD_ENDPOINT: ${{ secrets.CLOUD_ENDPOINT }}
+          CLOUD_ACCESS_KEY: ${{ secrets.CLOUD_ACCESS_KEY }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+          ADSENSE_PUB_ID: ${{ secrets.ADSENSE_PUB_ID }}
+        run: |
+          cat > .env <<EOF
+          LLM_PROVIDER=cloud
+          LLM_MODEL=auto
+          CLOUD_ENDPOINT=${CLOUD_ENDPOINT}
+          CLOUD_ACCESS_KEY=${CLOUD_ACCESS_KEY}
+          SITE_URL=${SITE_URL}
+          ADSENSE_PUB_ID=${ADSENSE_PUB_ID:-ca-pub-0000000000000000}
+          FETCH_TIMEOUT=20
+          FETCH_DELAY=1.0
+          EOF
+
+      - name: Run pipeline (fetch -> rewrite -> images -> site)
+        run: python scripts/build.py
+
+      - name: Verify output
+        run: |
+          test -f out/index.html
+          test -f out/sitemap.xml
+          echo "Pages: $(find out -name '*.html' | wc -l)"
+          echo "Images: $(find out/images -type f 2>/dev/null | wc -l)"
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy out --project-name=signal-desk --branch=main

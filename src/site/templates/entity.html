@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ entity.name }} — {{ site.name }}{% endblock %}
+{% block description %}{{ entity.description }} {{ stats.count }} tracked developments. Full record, timeline and related entities.{% endblock %}
+{% block og_title %}{{ entity.name }}{% endblock %}
+{% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
+{% block content %}
+
+<div class="kicker">{{ entity.kind }} profile</div>
+<h1 class="entity-title">{{ entity.name }}</h1>
+<p class="lede">{{ entity.description }}</p>
+
+<div class="stats">
+<div><div class="big">{{ stats.count }}</div><div class="lbl">Tracked events</div></div>
+<div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.first|date if stats.first else '—' }}</div><div class="lbl">First recorded</div></div>
+<div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.last|date if stats.last else '—' }}</div><div class="lbl">Latest activity</div></div>
+<div><div class="big">{{ stats.categories|length }}</div><div class="lbl">Categories</div></div>
+</div>
+
+<div class="home-grid">
+<div>
+<h2 style="font-size:21px;border-top:2px solid var(--ink);padding-top:12px;margin-top:0">Chronological record</h2>
+
+{% if stats.monthly|length > 1 %}
+<div style="margin:18px 0 26px">
+<div class="kicker-plain" style="margin-bottom:10px">Monthly activity</div>
+<div style="display:flex;align-items:end;gap:6px;height:64px">
+{% set maxm = (stats.monthly|map(attribute=1)|max) or 1 %}
+{% for month,count in stats.monthly %}
+<div style="flex:1;text-align:center" title="{{ month }}: {{ count }} events">
+<div style="height:{{ (count / maxm * 46)|round|int }}px;background:{% if loop.last %}var(--link){% else %}#d8d4ca{% endif %};min-height:2px;border-radius:2px 2px 0 0"></div>
+<div style="font-size:9px;color:var(--muted);margin-top:5px">{{ month[5:] }}</div>
+</div>
+{% endfor %}
+</div>
+</div>
+{% endif %}
+
+{% for ev in events %}
+<article class="story story-with-image">
+{% if ev.image_path %}<a href="/events/{{ ev.id }}.html" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
+<div class="story-main">
+<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
+<h3><a href="/events/{{ ev.id }}.html">{{ ev.title }}</a></h3>
+{% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
+{% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
+</div>
+</article>
+{% endfor %}
+{% if not events %}<p style="color:var(--muted)">No events linked yet.</p>{% endif %}
+</div>
+
+<aside>
+<div style="position:sticky;top:18px">
+{% if stats.categories %}
+<div class="side-block" style="border-top:2px solid var(--ink);margin-top:0">
+<div class="kicker-plain" style="margin-bottom:6px">Coverage mix</div>
+{% for cat,count in stats.categories %}
+<div class="side-link"><span style="text-transform:capitalize">{{ cat }}</span><span class="num">{{ count }}</span></div>
+{% endfor %}
+</div>
+{% endif %}
+
+{% if stats.co_occurring %}
+<div class="side-block">
+<div class="kicker-plain" style="margin-bottom:6px">Often appears with</div>
+{% for other,count in stats.co_occurring %}
+<a class="side-link" href="/{% if other.kind == 'company' %}companies{% elif other.kind == 'person' %}people{% else %}topics{% endif %}/{{ other.slug }}.html"><span>{{ other.name }}</span><span class="num">{{ count }}</span></a>
+{% endfor %}
+</div>
+{% endif %}
+
+{% if adsense.enabled %}<div class="ad">Advertisement</div>{% endif %}
+</div>
+</aside>
+</div>
+
+{% endblock %}

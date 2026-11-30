@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }} — {{ site.name }}{% endblock %}
+{% block description %}{{ event.editor_note or event.so_what or event.summary }}{% endblock %}
+{% block og_title %}{{ event.title }}{% endblock %}
+{% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
+{% block content %}
+<div class="article">
+<div class="kicker-plain">{{ event.category }} &nbsp;·&nbsp; {{ event.published|date }}</div>
+<h1 class="article-title">{{ event.title }}</h1>
+<div class="byline" style="padding-bottom:14px;border-bottom:1px solid var(--ink);font-size:12px"><strong>By Signal Desk</strong> &nbsp;·&nbsp; {{ event.source_name }} &nbsp;·&nbsp; {{ event.published|date }}</div>
+
+{% if event.image_path %}<img class="article-image" src="{{ event.image_path }}" alt="">{% endif %}
+
+{% if event.editor_note %}
+<div class="pullquote">
+<div class="kicker">Our take</div>
+<div class="note-strong">{{ event.editor_note }}</div>
+</div>
+{% elif event.so_what %}
+<div class="pullquote">
+<div class="kicker">Why it matters</div>
+<div class="note-strong">{{ event.so_what }}</div>
+</div>
+{% endif %}
+
+<div class="article-body"><p>{{ event.rewritten or event.summary }}</p></div>
+
+<p style="margin:22px 0;font-size:12.5px"><a href="{{ event.url }}" rel="nofollow noopener" target="_blank" style="color:var(--link);font-weight:600">Read the original report →</a></p>
+
+{% if adsense.enabled and adsense.slots.after_article %}<div class="ad">Advertisement</div>{% endif %}
+
+{% if entities %}
+<div class="rule"></div>
+<div class="kicker-plain" style="margin-bottom:8px">Filed under</div>
+<div>{% for e in entities %}<a class="pill" href="/{% if e.kind == 'company' %}companies{% elif e.kind == 'person' %}people{% else %}topics{% endif %}/{{ e.slug }}.html">{{ e.name }}</a>{% endfor %}</div>
+{% endif %}
+
+{% if related %}
+<div class="rule"></div>
+<h2 style="font-size:22px">Keep reading</h2>
+{% for r in related %}
+<article class="story">
+<div class="byline"><strong>{{ r.source_name }}</strong> &nbsp;·&nbsp; {{ r.published|date }}</div>
+<h3><a href="/events/{{ r.id }}.html">{{ r.title }}</a></h3>
+</article>
+{% endfor %}
+{% endif %}
+</div>
+{% endblock %}

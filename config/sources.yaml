@@ -1,0 +1,154 @@
+# Information sources. All English-language, skewed to US/UK audiences (high RPM).
+# Types: rss | google_news | api
+# Every source is fetched on its own cadence; failures are isolated.
+
+defaults:
+  language: en
+  max_items_per_run: 40
+  timeout: 20
+
+sources:
+  # --- Core tech-business RSS ---
+  - id: techcrunch
+    name: TechCrunch
+    type: rss
+    url: https://techcrunch.com/feed/
+    category: venture
+    tier: 2
+
+  - id: venturebeat_ai
+    name: VentureBeat AI
+    type: rss
+    url: https://venturebeat.com/category/ai/feed/
+    category: ai
+    tier: 1
+
+  - id: the_verge
+    name: The Verge
+    type: rss
+    url: https://www.theverge.com/rss/index.xml
+    category: tech
+    tier: 2
+
+  - id: mit_tr
+    name: MIT Technology Review
+    type: rss
+    url: https://www.technologyreview.com/feed/
+    category: tech
+    tier: 1
+
+  - id: ars_technica
+    name: Ars Technica
+    type: rss
+    url: https://feeds.arstechnica.com/arstechnica/index
+    category: tech
+    tier: 2
+
+  - id: wired
+    name: WIRED
+    type: rss
+    url: https://www.wired.com/feed/rss
+    category: tech
+    tier: 2
+
+  - id: crunchbase_news
+    name: Crunchbase News
+    type: rss
+    url: https://news.crunchbase.com/feed/
+    category: venture
+    tier: 1
+
+  - id: the_register
+    name: The Register
+    type: rss
+    url: https://www.theregister.com/headlines.atom
+    category: tech
+    tier: 2
+
+  - id: techcrunch_ai
+    name: TechCrunch AI
+    type: rss
+    url: https://techcrunch.com/category/artificial-intelligence/feed/
+    category: ai
+    tier: 1
+
+  - id: cnbc_tech
+    name: CNBC Technology
+    type: rss
+    url: https://www.cnbc.com/id/19854910/device/rss/rss.html
+    category: business
+    tier: 1
+
+  # --- Google News targeted queries (broad coverage of US/UK business press) ---
+  - id: gn_ai_funding
+    name: AI funding rounds
+    type: google_news
+    query: 'AI startup funding OR raises OR Series when:2d'
+    category: venture
+    tier: 1
+
+  - id: gn_ai_regulation
+    name: AI regulation
+    type: google_news
+    query: 'AI regulation OR policy OR EU AI Act when:2d'
+    category: policy
+    tier: 1
+
+  - id: gn_chips
+    name: Semiconductors
+    type: google_news
+    query: 'semiconductor OR Nvidia OR TSMC chips when:2d'
+    category: tech
+    tier: 1
+
+  - id: gn_ma
+    name: Tech M&A
+    type: google_news
+    query: 'tech acquisition OR merger OR acquires when:2d'
+    category: venture
+    tier: 1
+
+  - id: gn_earnings
+    name: Big tech earnings
+    type: google_news
+    query: 'Microsoft OR Alphabet OR Meta earnings when:2d'
+    category: business
+    tier: 1
+
+  - id: gn_exec
+    name: Executive moves
+    type: google_news
+    query: 'CEO OR CTO appointed OR steps down tech when:2d'
+    category: business
+    tier: 1
+
+  - id: gn_product
+    name: AI product launches
+    type: google_news
+    query: 'launches new AI model OR product when:2d'
+    category: ai
+    tier: 1
+
+  - id: gn_uk_tech
+    name: UK tech scene
+    type: google_news
+    query: 'UK startup OR London tech funding when:2d'
+    category: venture
+    tier: 2
+
+  # --- Structured APIs ---
+  - id: hackernews
+    name: Hacker News
+    type: api
+    api: hackernews
+    category: tech
+    tier: 2
+    min_score: 80
+
+  - id: gdelt
+    name: GDELT (global newswire)
+    type: api
+    api: gdelt
+    query: '(AI OR semiconductor OR startup) sourcelang:english'
+    category: tech
+    tier: 2
