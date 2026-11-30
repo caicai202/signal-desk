@@ -62,9 +62,18 @@ CLOUD_ACCESS_KEY=<应用 publicConfig.publishableKey>
 
 `auto` 会自动路由到可用模型（当前是 glm-5.3-flash）。调用走流式 SSE，8 路并发，40 条约 70 秒。也支持 `openai` / `deepseek`（填 `LLM_API_KEY` + `LLM_BASE_URL`）。没有云配置时使用离线启发式兜底，保证流程可验证。
 
-## 配图（og:image）
+## 配图（og:image）与 Google News 链接解码
 
-`python scripts/build.py` 会自动抓取原文的 og:image（并发 16 路），存到 `data/images/` 持久目录。Google News 跳转链接抓不到原图，这类条目显示为纯文字——真实媒体也常如此。生成器每次清空 `out/` 后会把持久图片复制进去，不会丢失。头条优先选最近 40 条里有配图的事件，保证首屏有视觉锚点。
+`python scripts/build.py` 会自动抓取原文的 og:image（并发 16 路），存到 `data/images/` 持久目录。生成器每次清空 `out/` 后会把持久图片复制进去，不会丢失。头条优先选最近 40 条里有配图的事件，保证首屏有视觉锚点。
+
+Google News 的 `/rss/articles/CBMi...` 是加密跳转链接，既抓不到原站图片，也让事件页的"Original report"指向 Google 而非发布方。`src/sources/gnews_decode.py` 解决这个问题：
+
+- 旧版 token 离线解码（protobuf 里含明文 URL，零网络请求）
+- 新版 `AU_yqL` token 用 `googlenewsdecoder` 包走一次批量 `batchexecute` RPC（整个 feed 一次请求，避免 429）
+- 解码后把 `Item.url` 换成原站 URL，并重算 `Item.id`（用 URL 哈希做主键）
+- 任何失败都保留原 Google URL，不影响采集
+
+效果：云端配图从 4 张提升到 22 张，所有事件页的原文链接都指向发布方原站。注意 URL 改变会让同批事件在首次迁移时被当作新事件重算一次 ID，之后稳定。
 
 ## 上线前要做的事
 
