@@ -107,6 +107,17 @@ Google News 的 `/rss/articles/CBMi...` 是加密跳转链接，既抓不到原�
 - **访问深度**：事件页底部"Related dispatches"，把单篇阅读引导到同一实体的历史记录。
 - **视觉**：从深色脚手架换成亮色编辑部风格（Newsreader 衬线标题 + DM Sans 正文），新闻阅读场景留存更好。
 
+## 来源质量门禁
+
+Google News 聚合了成千上万家媒体，其中大量是改写通稿的 SEO 内容农场（wisevoter、kalkinemedia、247wallst、biggo 等）。让它们进入"事件数据库"会直接毁掉可信度。`src/pipeline/source_quality.py` 处理这个问题：
+
+- **白名单**：可信发布商（通讯社、主流财经/科技媒体、一手来源），域名匹配支持子域
+- **黑名单**：明确识别的内容农场与聚合站
+- **只对 Google News 条目生效**：直接配置的源（TechCrunch、Crunchbase、MIT TR、CNBC、HN）已在 `sources.yaml` 人工筛选，绕过门禁
+- **未解码的 Google 链接保留**：无法判断发布商时先保留，待后续解码后重新评估
+
+实际效果：308 条采集 → 192 条被过滤（62%），只留 113 条高质量事件。线上抽样验证：40/40 来自可信源，0 个低质量域名。域名清单在 `src/pipeline/source_quality.py` 顶部，可直接增删。
+
 ## SEO 质量控制
 
 - **实体页门槛**：只有关联 2 条以上事件的实体才生成独立档案页并进 sitemap。单事件实体的档案页是薄内容，会被 Google 判定为低价值；它们仍作为标签出现在事件页上。
