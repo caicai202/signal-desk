@@ -107,6 +107,17 @@ Google News 的 `/rss/articles/CBMi...` 是加密跳转链接，既抓不到原�
 - **访问深度**：事件页底部"Related dispatches"，把单篇阅读引导到同一实体的历史记录。
 - **视觉**：从深色脚手架换成亮色编辑部风格（Newsreader 衬线标题 + DM Sans 正文），新闻阅读场景留存更好。
 
+## 深度综述页（Deep dives）
+
+`/briefs/` 是为高频实体生成的原创深度分析——每篇 800–1200 词，基于该实体在档案里的所有事件和编辑手记，由 LLM 综合成**一个明确判断**，而非事件罗列。这是真正能立住 E-E-A-T、吃长尾搜索流量的资产。
+
+- `src/pipeline/briefs.py`：只给事件数 ≥4 的公司/人物生成，每轮最多 8 篇，排除普通词碎片和媒体机构（它们是被报道方而非事件主体）
+- **智能刷新**：记录生成时的事件数快照，新增不足 3 条就复用缓存——日常运行不重复烧 token
+- `/briefs/index.html` 索引页 + 每篇带 JSON-LD（Article + about entity）、实体页交叉链接
+- 构建时加 `--briefs` 启用；workflow 已默认开启
+
+实际效果：8 篇（Nvidia、Jensen Huang、SpaceX、Trump、Meta、Amazon、Microsoft、Musk），其中 Nvidia 基于 32 条事件。例如标题就是判断句："Nvidia's risk profile has shifted from demand to Washington and one person."
+
 ## 来源质量门禁
 
 Google News 聚合了成千上万家媒体，其中大量是改写通稿的 SEO 内容农场（wisevoter、kalkinemedia、247wallst、biggo 等）。让它们进入"事件数据库"会直接毁掉可信度。`src/pipeline/source_quality.py` 处理这个问题：
