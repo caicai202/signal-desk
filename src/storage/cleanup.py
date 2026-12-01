@@ -1,0 +1,505 @@
+"""Snapshot cleanup: plan first, apply second, always reversible.
+
+The site's gates are enforced at extraction and render time, which keeps new
+junk out but does nothing about rows that already reached the database. This
+module reconciles old rows with today's rules without deleting real news:
+
+  * entities that fail the publishability gate lose their dossier row (their
+    events stay untouched — only the mention link disappears);
+  * entities that name a place or a person get the correct `kind` so they are
+    filed under /topics/ or /people/ instead of /companies/;
+  * a singular/plural pair of the same concept is merged into one dossier,
+    de-duplicating the event links and re-keying the brief;
+  * the same story fetched twice (once from the publisher, once through an
+    unresolved Google News redirect) is collapsed into the direct-URL row,
+    carrying every entity link over.
+
+`build_plan()` is pure read-only. `apply_plan()` needs a backup path and
+refuses to commit unless the post-state passes foreign-key and integrity
+checks and matches the plan's expected counts.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from ..pipeline.entities import classify_kind, is_publishable_entity
+from ..pipeline.filter import clean_title
+
+# Hand-vetted exceptions where the shape of the name says nothing useful.
+# `Musk` is a bare single token, so `classify_kind` calls it a company.
+KIND_OVERRIDES: dict[str, str] = {
+    "musk": "person",
+}
+
+# Same concept, two spellings. The curated plural topic wins: it is the row
+# already listed on /topics/ and it holds more events.
+ENTITY_MERGES: dict[str, str] = {
+    "chip": "chips",
+}
+
+
+@dataclass
+class EntityRef:
+    key: str
+    name: str
+    kind: str
+    derived: int
+    links: int
+
+
+@dataclass
+class MergeEntity:
+    source: str
+    target: str
+    moved: int            # links that will be created on the target
+    already_linked: int   # links dropped because the target already had them
+    brief: str | None
+
+
+@dataclass
+class Reclassify:
+    key: str
+    name: str
+    old_kind: str
+    new_kind: str
+    reason: str
+
+
+@dataclass
+class DropEntity:
+    key: str
+    name: str
+    kind: str
+    derived: int
+    links: int
+    reason: str
+
+
+@dataclass
+class MergeEvent:
+    drop_id: str
+    keep_id: str
+    title: str
+    source_name: str
+    duplicate_of: str
+    links: int
+
+
+@dataclass
+class Plan:
+    merges: list[MergeEntity] = field(default_factory=list)
+    reclassify: list[Reclassify] = field(default_factory=list)
+    drops: list[DropEntity] = field(default_factory=list)
+    event_merges: list[MergeEvent] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.merges or self.reclassify or self.drops or self.event_merges)
+
+    def as_dict(self) -> dict:
+        return {
+            "merges": [m.__dict__ for m in self.merges],
+            "reclassify": [r.__dict__ for r in self.reclassify],
+            "drops": [d.__dict__ for d in self.drops],
+            "event_merges": [m.__dict__ for m in self.event_merges],
+            "notes": self.notes,
+        }
+
+
+# --------------------------------------------------------------------------
+# planning
+# --------------------------------------------------------------------------
+
+def _normalized_title(title: str, source_name: str) -> str:
+    cleaned = clean_title(title or "", source_name or "")
+    cleaned = re.sub(r"[^a-z0-9 ]", "", cleaned.lower())
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _entities(conn: sqlite3.Connection) -> dict[str, EntityRef]:
+    rows = conn.execute(
+        """
+        select e.key, e.name, e.kind, coalesce(e.derived, 0), count(ee.id)
+        from entities e left join event_entities ee on ee.entity_id = e.id
+        group by e.id
+        """
+    ).fetchall()
+    return {
+        key: EntityRef(key=key, name=name, kind=kind, derived=int(derived), links=int(links))
+        for key, name, kind, derived, links in rows
+    }
+
+
+def _event_rows(conn: sqlite3.Connection) -> list[tuple]:
+    return conn.execute(
+        "select id, title, url, source_name, published, created_at from events"
+    ).fetchall()
+
+
+def _link_count(conn: sqlite3.Connection, event_id: str) -> int:
+    return conn.execute(
+        "select count(*) from event_entities where event_id = ?", (event_id,)
+    ).fetchone()[0]
+
+
+def _briefs(conn: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in conn.execute("select entity_key from briefs")}
+
+
+def build_plan(
+    conn: sqlite3.Connection,
+    *,
+    merges: dict[str, str] | None = None,
+    overrides: dict[str, str] | None = None,
+) -> Plan:
+    """Work out what a cleanup would do. Never writes."""
+    merges = dict(ENTITY_MERGES if merges is None else merges)
+    overrides = dict(KIND_OVERRIDES if overrides is None else overrides)
+    plan = Plan()
+    entities = _entities(conn)
+    briefs = _briefs(conn)
+    merge_sources: set[str] = set()
+
+    # 1) concept pairs -> one dossier
+    for source, target in merges.items():
+        src, dst = entities.get(source), entities.get(target)
+        if not src or not dst:
+            plan.notes.append(f"跳过合并 {source} -> {target}: 实体不存在")
+            continue
+        # A singular filler row ("Chip") is often mislabelled as a company while
+        # the curated topic it duplicates is a topic. The source row's kind is
+        # discarded either way, so only a mismatch between two rows that would
+        # both survive is grounds to stop.
+        if src.kind != dst.kind and is_publishable_entity(src.name, src.derived, src.links):
+            plan.notes.append(
+                f"跳过合并 {source} -> {target}: kind 不一致 ({src.kind} vs {dst.kind})"
+            )
+            continue
+        already = conn.execute(
+            """
+            select count(*) from event_entities a
+            join event_entities b on a.event_id = b.event_id
+            where a.entity_id = (select id from entities where key = ?)
+              and b.entity_id = (select id from entities where key = ?)
+            """,
+            (source, target),
+        ).fetchone()[0]
+        plan.merges.append(
+            MergeEntity(
+                source=source, target=target,
+                moved=src.links - already, already_linked=already,
+                brief=source if source in briefs else None,
+            )
+        )
+        merge_sources.add(source)
+
+    # 2) kind corrections on rows that survive
+    for ref in sorted(entities.values(), key=lambda r: r.key):
+        if ref.key in merge_sources:
+            continue
+        wanted = overrides.get(ref.key)
+        reason = "明确为个人" if wanted == "person" else ""
+        if wanted is None:
+            # Curated gazetteer rows (derived=0) carry hand-set kinds.
+            if ref.derived == 0:
+                continue
+            wanted = classify_kind(ref.name)
+            reason = "地理/政策名词归入 topic"
+        if wanted != ref.kind:
+            plan.reclassify.append(
+                Reclassify(
+                    key=ref.key, name=ref.name, old_kind=ref.kind,
+                    new_kind=wanted, reason=reason,
+                )
+            )
+
+    # 3) entities that should never have had a page
+    for ref in sorted(entities.values(), key=lambda r: r.key):
+        if ref.key in merge_sources:
+            continue
+        if is_publishable_entity(ref.name, ref.derived, ref.links):
+            continue
+        plan.drops.append(
+            DropEntity(
+                key=ref.key, name=ref.name, kind=ref.kind, derived=ref.derived,
+                links=ref.links, reason="未通过发布门禁（泛词/媒体名/单次出现）",
+            )
+        )
+
+    # 4) the same story stored twice
+    groups: dict[tuple[str, str], list[tuple]] = {}
+    for row in _event_rows(conn):
+        groups.setdefault((_normalized_title(row[1], row[3]), (row[3] or "").lower()), []).append(row)
+    for (title_key, _source), rows in groups.items():
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda r: (
+            1 if "news.google.com" in (r[2] or "") else 0,
+            r[4] or "",
+            r[0],
+        ))
+        keep = rows[0]
+        for dup in rows[1:]:
+            plan.event_merges.append(
+                MergeEvent(
+                    drop_id=dup[0], keep_id=keep[0], title=dup[1],
+                    source_name=dup[3] or "", duplicate_of=keep[2],
+                    links=_link_count(conn, dup[0]),
+                )
+            )
+
+    if plan.merges or plan.drops or plan.event_merges:
+        plan.notes.append("事件本身不会被删除；只有重复报道才会合并并删除重复的那一条")
+    return plan
+
+
+def render_plan(plan: Plan) -> str:
+    lines: list[str] = []
+    lines.append("=" * 70)
+    lines.append("清理计划（dry-run，尚未写入）")
+    lines.append("=" * 70)
+
+    lines.append(f"\nA. 概念合并：{len(plan.merges)} 项")
+    for m in plan.merges:
+        lines.append(
+            f"  {m.source} -> {m.target}：转移 {m.moved} 条关联"
+            f"（{m.already_linked} 条已指向目标）"
+            + (f"，综述 {m.brief} 迁移到 {m.target}" if m.brief else "")
+        )
+
+    lines.append(f"\nB. kind 修正：{len(plan.reclassify)} 项")
+    for r in plan.reclassify:
+        lines.append(f"  {r.name:24s} {r.old_kind:8s} -> {r.new_kind:8s} ({r.reason})")
+
+    lines.append(f"\nC. 删除无意义实体页：{len(plan.drops)} 项（事件保留）")
+    for d in plan.drops:
+        lines.append(
+            f"  {d.name:26s} kind={d.kind:8s} derived={d.derived} 关联={d.links}"
+        )
+
+    lines.append(f"\nD. 重复报道合并：{len(plan.event_merges)} 组")
+    for m in plan.event_merges:
+        lines.append(f"  删除 {m.drop_id[:12]} ← 保留 {m.keep_id[:12]}")
+        lines.append(f"      {m.title[:70]}")
+        lines.append(f"      [{m.source_name}] 关联 {m.links} 条")
+
+    if plan.notes:
+        lines.append("\n说明")
+        for n in plan.notes:
+            lines.append(f"  - {n}")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------
+# applying
+# --------------------------------------------------------------------------
+
+def _select_dicts(conn: sqlite3.Connection, sql: str, params: list) -> list[dict]:
+    """Rows as plain dicts so the undo file does not need a row_factory."""
+    if not params:
+        return []
+    cur = conn.execute(sql, params)
+    cols = [c[0] for c in cur.description]
+    return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
+def _undo_snapshot(conn: sqlite3.Connection, plan: Plan) -> dict:
+    """Rows the plan will delete, in a form that can be inserted back."""
+    keys = [d.key for d in plan.drops] + [m.source for m in plan.merges]
+    ids = [row[0] for row in conn.execute(
+        "select id from entities where key in (%s)" % ",".join("?" * len(keys)), keys
+    ).fetchall()] if keys else []
+    event_ids = [m.drop_id for m in plan.event_merges]
+    marks = ",".join("?" * len(ids))
+    event_marks = ",".join("?" * len(event_ids))
+    return {
+        "entities": _select_dicts(conn, f"select * from entities where id in ({marks})", ids),
+        "event_entities": _select_dicts(
+            conn, f"select * from event_entities where entity_id in ({marks})", ids
+        ),
+        # links are also cascaded away with the duplicate event, so capture
+        # them by event id as well: the two queries overlap on purpose
+        "event_entities_of_events": _select_dicts(
+            conn, f"select * from event_entities where event_id in ({event_marks})", event_ids
+        ),
+        "events": _select_dicts(
+            conn, f"select * from events where id in ({event_marks})", event_ids
+        ),
+        "briefs": _select_dicts(
+            conn,
+            "select * from briefs where entity_key in (%s)" % ",".join("?" * len(plan.merges)),
+            [m.source for m in plan.merges],
+        ),
+    }
+
+
+def _execute_plan(conn: sqlite3.Connection, plan: Plan) -> None:
+    """Run every statement of the plan. Caller owns the transaction."""
+    for m in plan.merges:
+        conn.execute(
+            """insert or ignore into event_entities (event_id, entity_id)
+               select event_id, (select id from entities where key = ?)
+               from event_entities
+               where entity_id = (select id from entities where key = ?)""",
+            (m.target, m.source),
+        )
+        if m.brief:
+            conn.execute(
+                """insert or ignore into briefs
+                   (entity_key, title, body, event_count, generated_at, model)
+                   select ?, title, body, event_count, generated_at, model
+                   from briefs where entity_key = ?""",
+                (m.target, m.source),
+            )
+            conn.execute("delete from briefs where entity_key = ?", (m.source,))
+        conn.execute(
+            "delete from event_entities where entity_id = (select id from entities where key = ?)",
+            (m.source,),
+        )
+        conn.execute("delete from entities where key = ?", (m.source,))
+
+    for r in plan.reclassify:
+        conn.execute("update entities set kind = ? where key = ?", (r.new_kind, r.key))
+
+    for m in plan.event_merges:
+        conn.execute(
+            """insert or ignore into event_entities (event_id, entity_id)
+               select ?, entity_id from event_entities where event_id = ?""",
+            (m.keep_id, m.drop_id),
+        )
+        conn.execute("delete from event_entities where event_id = ?", (m.drop_id,))
+        conn.execute("delete from events where id = ?", (m.drop_id,))
+
+    for d in plan.drops:
+        conn.execute("delete from entities where key = ?", (d.key,))
+
+
+def _counts(conn: sqlite3.Connection) -> dict[str, int]:
+    return {
+        "events": conn.execute("select count(*) from events").fetchone()[0],
+        "entities": conn.execute("select count(*) from entities").fetchone()[0],
+        "links": conn.execute("select count(*) from event_entities").fetchone()[0],
+    }
+
+
+def _ensure_foreign_keys(conn: sqlite3.Connection) -> None:
+    """Cascades must behave identically in the probe and in the real apply."""
+    if conn.in_transaction:
+        return
+    conn.execute("PRAGMA foreign_keys=ON")
+
+
+def expected_counts(conn: sqlite3.Connection, plan: Plan) -> dict[str, int]:
+    """Exact post-state counts, measured by running the plan inside a savepoint.
+
+    Arithmetic over the plan cannot predict this: a merged link may already
+    exist on the target, and an event merge lands on links that a previous
+    entity merge just created. Rolling the real statements back is the only
+    honest preview.
+    """
+    _ensure_foreign_keys(conn)
+    conn.execute("SAVEPOINT plan_probe")
+    try:
+        _execute_plan(conn, plan)
+        after = _counts(conn)
+    finally:
+        conn.execute("ROLLBACK TO plan_probe")
+        conn.execute("RELEASE plan_probe")
+    return after
+
+
+def apply_plan(
+    conn: sqlite3.Connection,
+    plan: Plan,
+    *,
+    undo_path=None,
+) -> dict[str, int]:
+    """Write the plan in one transaction. Returns the post-state counts."""
+    if plan.empty:
+        return _counts(conn)
+
+    _ensure_foreign_keys(conn)
+    before = _counts(conn)
+    expected = expected_counts(conn, plan)
+    last_link_id = conn.execute("select coalesce(max(id), 0) from event_entities").fetchone()[0]
+
+    existing_briefs = _briefs(conn)
+    undo = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "before": before,
+        "expected_after": expected,
+        "plan": plan.as_dict(),
+        "rows": _undo_snapshot(conn, plan),
+        # a re-keyed brief lands on a key that did not exist before; rollback
+        # has to remove it or the archive keeps a duplicate deep-dive
+        "created_brief_keys": [
+            m.target for m in plan.merges if m.brief and m.target not in existing_briefs
+        ],
+        "reclassified": [{"key": r.key, "old_kind": r.old_kind} for r in plan.reclassify],
+    }
+
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _execute_plan(conn, plan)
+        # Verify before committing: a bad plan must leave the file untouched.
+        after = _counts(conn)
+        if after != expected:
+            raise RuntimeError(f"清理后计数与计划不符：期望 {expected}，实际 {after}")
+        fk = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk:
+            raise RuntimeError(f"外键校验失败：{fk[:5]}")
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise RuntimeError(f"integrity_check 失败：{integrity}")
+        # links the plan created: every row above the pre-apply high-water mark
+        undo["created_link_ids"] = [row[0] for row in conn.execute(
+            "select id from event_entities where id > ?", (last_link_id,)
+        ).fetchall()]
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+    if undo_path is not None:
+        with open(undo_path, "w", encoding="utf-8") as fh:
+            json.dump(undo, fh, ensure_ascii=False, indent=2, default=str)
+    return after
+
+
+def restore_undo(conn: sqlite3.Connection, undo: dict) -> None:
+    """Undo a cleanup exactly: new links go away, deleted rows come back."""
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        created = undo.get("created_link_ids") or []
+        for item in undo.get("reclassified") or []:
+            conn.execute(
+                "update entities set kind = ? where key = ?", (item["old_kind"], item["key"])
+            )
+        for key in undo.get("created_brief_keys") or []:
+            conn.execute("delete from briefs where entity_key = ?", (key,))
+        if created:
+            conn.execute(
+                "delete from event_entities where id in (%s)" % ",".join("?" * len(created)),
+                created,
+            )
+        for table in ("entities", "events", "event_entities", "briefs"):
+            for row in undo["rows"].get(table, []):
+                cols = ", ".join(row)
+                marks = ", ".join("?" * len(row))
+                conn.execute(f"insert or replace into {table} ({cols}) values ({marks})", list(row.values()))
+        for row in undo["rows"].get("event_entities_of_events", []):
+            cols = ", ".join(row)
+            marks = ", ".join("?" * len(row))
+            conn.execute(f"insert or replace into event_entities ({cols}) values ({marks})", list(row.values()))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise

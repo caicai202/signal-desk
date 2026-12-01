@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Run gate tests
+        run: python -m unittest discover -s tests
+
       # Persist the event database across runs — the archive is the asset.
       # Date-stamped key + restore-keys lets each run save a fresh snapshot
       # while still restoring the most recent previous one.
@@ -75,6 +78,19 @@ jobs:
           FETCH_TIMEOUT=20
           FETCH_DELAY=1.0
           EOF
+
+      # Reconcile the cached archive with today's gates before building. This
+      # only removes meaningless entity rows and collapses duplicate stories;
+      # events are never dropped. Idempotent — a clean archive yields an empty
+      # plan and the script writes nothing.
+      - name: Reconcile archive with publish gates
+        run: |
+          if [ ! -f data/signals.db ]; then
+            echo "no archive yet — nothing to reconcile"
+            exit 0
+          fi
+          python cleanup_db.py data/signals.db --apply --backup-dir "$RUNNER_TEMP/cleanup" \
+            || echo "::warning::cleanup aborted (rolled back); building from the archive as-is"
 
       - name: Run pipeline (fetch -> rewrite -> images -> briefs -> site)
         run: python scripts/build.py --briefs

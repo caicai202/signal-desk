@@ -124,8 +124,10 @@ Google News 聚合了成千上万家媒体，其中大量是改写通稿的 SEO 
 
 - **白名单**：可信发布商（通讯社、主流财经/科技媒体、一手来源），域名匹配支持子域
 - **黑名单**：明确识别的内容农场与聚合站
-- **只对 Google News 条目生效**：直接配置的源（TechCrunch、Crunchbase、MIT TR、CNBC、HN）已在 `sources.yaml` 人工筛选，绕过门禁
-- **未解码的 Google 链接保留**：无法判断发布商时先保留，待后续解码后重新评估
+- **按域名判定，不按 source_id 判定**：旧库里的条目 `source_id` 统一是 `archive`，拿它判断会让所有历史条目绕过门禁；现在先从 URL 解出域名，解不出才退回发布商名称
+- **未解码的 Google 链接不再默认放行**：域名解析失败时按 `source_name`（发布商名）比对白/黑名单，所以借未解码链接混进来的农场（Kalkine 等）会被拦住
+- **厂商新闻室单独一档**：Apple Newsroom、NVIDIA Blog 这类官方号只有文章带 AI/芯片信号时才收录，避免把纯公益/招聘稿当行业事件
+- **直接配置的源也要过白名单**：TechCrunch、CNBC、Crunchbase、MIT TR 等在 `config/sources.yaml` 里人工挑过，域名本身在白名单内才放行
 
 实际效果：308 条采集 → 192 条被过滤（62%），只留 113 条高质量事件。线上抽样验证：40/40 来自可信源，0 个低质量域名。域名清单在 `src/pipeline/source_quality.py` 顶部，可直接增删。
 
@@ -134,6 +136,32 @@ Google News 聚合了成千上万家媒体，其中大量是改写通稿的 SEO 
 - **实体页门槛**：只有关联 2 条以上事件的实体才生成独立档案页并进 sitemap。单事件实体的档案页是薄内容，会被 Google 判定为低价值；它们仍作为标签出现在事件页上。
 - **断链防护**：实体页的 "Often appears with" 和事件页的 "Filed under" 只链接到达标的实体，避免指向不存在的页面。构建后可用脚本扫描站内所有 `href` 验证，当前断链为 0。
 - **实体词表**：自动发现会过滤普通形容词（funding、Chinese、American 等），避免生成 "funding 公司页" 这类荒谬页面。
+- **三种归档口径**：公司 → `/companies/`，人物 → `/people/`，地理与政策概念 → `/topics/`。地名不再被当成公司页（`classify_kind` 负责），人物用人工词典兜底。
+
+## 档案库清理（清理历史脏数据）
+
+门禁只拦新数据，早先进库的无意义实体还会留在库里、每次构建被重新加载。`cleanup_db.py` 负责对账，默认只读：
+
+```bash
+# 1) 先看计划，不写任何东西
+python cleanup_db.py data/signals.db
+
+# 2) 确认后执行（自动备份 + 生成回滚文件，事务内校验 FK 与计数）
+python cleanup_db.py data/signals.db --apply
+```
+
+它做四件事，原则是**不删有效新闻**：
+
+| 动作 | 说明 |
+|---|---|
+| 概念合并 | `chip` 合并进 `chips`，关联去重，综述跟着改键 |
+| kind 修正 | 地名→topic、人物→person（`Musk` 从公司页移到人物页） |
+| 删除垃圾实体 | 只删实体行与提及关联，事件一条不少 |
+| 重复报道合并 | 同一标题同一发布商（一条是未解码的 Google 跳转）合并，保留直链那条，关联转移过去 |
+
+`apply` 前用 SQLite backup API 备份到 `database_backups/`，执行时在**单个事务**里先跑一遍保存点预演，计数、`PRAGMA foreign_key_check`、`integrity_check` 全部通过才提交；任一失败整笔回滚。回滚文件 `*_undo_*.json` 记录被删的每一行和新建的关联 ID，`restore_undo()` 可原样还原。
+
+2026-12-01 对生产库实测：91 事件 / 110 实体 / 239 关联 → 90 / 91 / 210（唯一减少的事件是 Nuvacore 的重复报道），站内垃圾实体页清零，`chips` 档案页的关联事件从 11 条增至 16 条。
 
 ## 设计重构（实访标杆站后）
 
@@ -161,6 +189,8 @@ Google News 聚合了成千上万家媒体，其中大量是改写通稿的 SEO 
 
 关键点：
 - **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。
+- **先跑门禁测试**：`python -m unittest discover -s tests`（42 项），实体词表、来源白名单、外键级联、清理计划任何一处回归都会在部署前失败。
+- **构建前对账**：`cleanup_db.py --apply` 幂等执行，干净库不写任何东西；失败只告警不阻断，渲染期门禁仍然兜底。
 - **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
 - 手动触发：GitHub 仓库 Actions 页点 "Run workflow" 可立即验证。
 
