@@ -14,6 +14,9 @@ data/*.db
 data/*.db-*
 data/images/
 
+# Local snapshots — a database must never enter the repository
+database_backups/
+
 # Generated site (rebuilt by CI)
 out/*
 !out/.gitkeep
