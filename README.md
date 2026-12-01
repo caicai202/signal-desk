@@ -201,9 +201,10 @@ python cleanup_db.py data/signals.db --apply
 
 关键点：
 - **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。
-- **先跑门禁测试**：`python -m unittest discover -s tests`（42 项），实体词表、来源白名单、外键级联、清理计划任何一处回归都会在部署前失败。
+- **先跑门禁测试**：`python -m unittest discover -s tests`（67 项），实体词表、来源白名单、外键级联、清理计划、URL 规范化、清缓存降级任何一处回归都会在部署前失败。
 - **构建前对账**：`cleanup_db.py --apply` 幂等执行，干净库不写任何东西；失败只告警不阻断，渲染期门禁仍然兜底。
 - **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
+- **部署后清 CDN 缓存**：`scripts/purge_cache.py` 调用 Cloudflare Cache Purge API 清掉 zone 缓存。Pages 部署只替换文件，不会主动让"已删除 URL"的旧边缘响应失效（旧垃圾实体页、改版前的 sitemap 会继续按 7 天 TTL 返回），所以部署后必须清一次。脚本优先读 `CLOUDFLARE_ZONE_ID`，否则按 `SITE_URL` 自动发现 zone；**任何失败只发 `::warning::` 并退出 0，绝不阻断部署**。
 - 手动触发：GitHub 仓库 Actions 页点 "Run workflow" 可立即验证。
 
 需要配置的 GitHub Secrets（仓库 Settings → Secrets and variables → Actions）：
@@ -214,8 +215,11 @@ python cleanup_db.py data/signals.db --apply
 | `CLOUD_ACCESS_KEY` | 应用 publicConfig.publishableKey |
 | `SITE_URL` | Cloudflare Pages 分配的域名（须与线上一致，用于 canonical 和 sitemap） |
 | `ADSENSE_PUB_ID` | 真实 AdSense publisher ID（未申请可留默认占位） |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API token，需 Pages:Edit 权限 |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token，需 **Pages:Edit + Zone > Cache Purge**（自动发现 zone 时还需 Zone:Read） |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 账户 ID |
+| `CLOUDFLARE_ZONE_ID` | 可选但推荐：域名概览页右侧的 Zone ID；设置后清缓存无需 Zone:Read 权限 |
+
+> 部署用的 Pages token 常常只有 Pages:Edit，调用 `POST /zones/{id}/purge_cache` 会返回 403。此时 `daily.yml` 里的清缓存步骤会打印带权限提示的告警并继续（不阻断部署），按提示给 token 补 `Zone > Cache Purge` 权限、并配置 `CLOUDFLARE_ZONE_ID` 即可生效；也可在 Cloudflare 控制台手动 Purge Everything 应急。
 
 部署成功后 Pages 项目 `signal-desk` 会自动创建，线上地址形如 `https://signal-desk-97c.pages.dev`。记得把该地址（或后续绑定的自定义域名）回填到 `SITE_URL` secret，否则 canonical 与 sitemap 会指向错误域名。首次全量构建约 7 分钟，之后缓存命中只需约 1.5 分钟、只处理当日新增事件。
 

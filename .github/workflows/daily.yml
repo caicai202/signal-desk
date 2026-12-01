@@ -118,3 +118,16 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
           command: pages deploy out --project-name=signal-desk --branch=main --commit-dirty=true
+
+      # A deployment swaps the files, but edge responses for URLs that no
+      # longer exist (removed junk entity pages, the pre-normalisation
+      # sitemap.xml) stay cached until their 7-day TTL expires. Purge the zone
+      # so the deployed build is what visitors and crawlers actually receive.
+      # Best-effort by design: the script warns and exits 0 on any failure,
+      # so a permissions problem can never block a deploy.
+      - name: Purge Cloudflare CDN cache
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: python scripts/purge_cache.py
