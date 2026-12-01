@@ -109,8 +109,11 @@ def main(client_factory=None) -> int:
             if not zone_id:
                 zone_id = discover_zone(client, site_url) or ""
                 if zone_id:
+                    # A Zone ID is a public identifier, not a credential —
+                    # print it in full so it can be copied into the
+                    # CLOUDFLARE_ZONE_ID secret without another API call.
                     print(
-                        f"自动发现 Zone ID：{zone_id[:8]}…（SITE_URL={site_url}）",
+                        f"自动发现 Zone ID：{zone_id}（SITE_URL={site_url}）",
                         flush=True,
                     )
             if not zone_id:
@@ -125,13 +128,18 @@ def main(client_factory=None) -> int:
         return 0
 
     if ok:
-        print(f"CDN 缓存已清除：zone {zone_id[:8]}… purge_everything=true", flush=True)
+        print(f"CDN 缓存已清除：zone {zone_id} purge_everything=true", flush=True)
     else:
         hint = ""
         if status in (401, 403):
+            # Cloudflare answers 401 "Authentication error" when an API token
+            # lacks the permission for an endpoint, not just when the token
+            # itself is bogus. Give the exact console path to fix it.
             hint = (
-                " — 请给该 API Token 添加 Zone > Cache Purge 权限，"
-                "或换用带该权限的 token"
+                " — API Token 缺少 Zone > Cache Purge 权限："
+                "Cloudflare 控制台 → My Profile → API Tokens → 编辑该 token → "
+                "Permissions 增加 Zone / Cache Purge / Purge，"
+                "Zone Resources 勾选该域名；token 值不变，无需改 GitHub secret"
             )
         warn(f"Cloudflare 拒绝清缓存（HTTP {status}）：{detail}{hint}")
     return 0

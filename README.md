@@ -219,7 +219,9 @@ python cleanup_db.py data/signals.db --apply
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 账户 ID |
 | `CLOUDFLARE_ZONE_ID` | 可选但推荐：域名概览页右侧的 Zone ID；设置后清缓存无需 Zone:Read 权限 |
 
-> 部署用的 Pages token 常常只有 Pages:Edit，调用 `POST /zones/{id}/purge_cache` 会返回 403。此时 `daily.yml` 里的清缓存步骤会打印带权限提示的告警并继续（不阻断部署），按提示给 token 补 `Zone > Cache Purge` 权限、并配置 `CLOUDFLARE_ZONE_ID` 即可生效；也可在 Cloudflare 控制台手动 Purge Everything 应急。
+> **实测（2026-12-01，run `46580825892`）**：部署用的 Pages token 只有 Pages:Edit，调用 `POST /zones/{id}/purge_cache` 返回 **HTTP 401 "Authentication error"**（Cloudflare 对 token 权限不足也可能回 401）。此时 `daily.yml` 的清缓存步骤打印带控制台路径的告警并继续，部署不受影响。修复：Cloudflare 控制台 → My Profile → API Tokens → 编辑该 token → Permissions 增加 **Zone / Cache Purge / Purge**、Zone Resources 勾选该域名（token 值不变，无需改 GitHub secret）；再配置 `CLOUDFLARE_ZONE_ID` 可省掉 Zone:Read 依赖。应急可在控制台手动 Purge Everything。
+>
+> **边界**：zone purge 覆盖自定义域（真实站点 `sift.ccwu.cc`）。`*.pages.dev` 是 Cloudflare 自有域、不属于该 zone，其旧 URL 边缘缓存无法由此清除，会随 7 天 TTL 自然过期；本次部署的独立 deployment URL 与源站内容均已验证为正确，不影响 canonical / sitemap / 站内链接的规范化目标。
 
 部署成功后 Pages 项目 `signal-desk` 会自动创建，线上地址形如 `https://signal-desk-97c.pages.dev`。记得把该地址（或后续绑定的自定义域名）回填到 `SITE_URL` secret，否则 canonical 与 sitemap 会指向错误域名。首次全量构建约 7 分钟，之后缓存命中只需约 1.5 分钟、只处理当日新增事件。
 

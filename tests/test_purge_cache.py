@@ -109,13 +109,15 @@ class MainTests(unittest.TestCase):
         self.assertEqual(client.calls[0][2], {"purge_everything": True})
 
     def test_auto_discovery_then_purge(self):
-        client = FakeClient(zones=[{"id": "ZDISC", "name": "ccwu.cc"}])
+        zone = "f9150874a1b2c3d4e5f60718293a4b5c6d"
+        client = FakeClient(zones=[{"id": zone, "name": "ccwu.cc"}])
         code, out = run_main(client, CF_API_TOKEN="tok", SITE_URL="https://sift.ccwu.cc")
         self.assertEqual(code, 0)
         self.assertIn("自动发现 Zone ID", out)
+        self.assertIn(zone, out)  # full ID, so it can be copied into a secret
         self.assertIn("CDN 缓存已清除", out)
         self.assertEqual([c[0] for c in client.calls], ["get", "post"])
-        self.assertTrue(client.calls[1][1].endswith("/zones/ZDISC/purge_cache"))
+        self.assertTrue(client.calls[1][1].endswith(f"/zones/{zone}/purge_cache"))
 
     def test_permission_error_on_discovery_warns_but_does_not_block(self):
         client = FakeClient(get_status=403)
@@ -135,6 +137,17 @@ class MainTests(unittest.TestCase):
         self.assertIn("::warning::", out)
         self.assertIn("Cache Purge 权限", out)
         self.assertIn("Invalid Authorization", out)
+
+    def test_purge_401_also_explains_the_permission_fix(self):
+        client = FakeClient(
+            post_status=401,
+            post_payload={"success": False, "errors": [{"message": "Authentication error"}]},
+        )
+        code, out = run_main(client, CF_API_TOKEN="tok", CF_ZONE_ID="ZONE")
+        self.assertEqual(code, 0)
+        self.assertIn("::warning::", out)
+        self.assertIn("API Tokens", out)
+        self.assertIn("Zone > Cache Purge", out)
 
     def test_no_zone_found_skips_purge(self):
         client = FakeClient(zones=[])
