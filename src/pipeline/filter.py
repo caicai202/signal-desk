@@ -43,9 +43,16 @@ OFF_TOPIC = re.compile(
     r"dating|secretly record|recipe|celebrity|horoscope|"
     r"weekend rundown|morning rundown|weekly roundup|newsletter|podcast|"
     r"deal of the day|black friday|gift guide|holiday gift|product lineup|"
-    r"collection of products|world aids day|fight against aids)\b",
+    r"collection of products|world aids day|fight against aids|"
+    r"analyst rating|buy rating|hold rating|"
+    r"how is the [a-z ]{2,24} handling)\b",
     re.I,
 )
+
+# "(ASX:NXL)", "(NASDAQ:TSLA)" — ticker formatting used by investment blogs.
+# Legitimate business reporting rarely puts the exchange inside a headline.
+# Exchange codes run up to six letters (NASDAQ, LSE, TSE).
+_TICKER = re.compile(r"\([A-Z]{2,6}:[A-Z0-9]{1,6}\)")
 
 # Named companies/models that make a community post newsworthy.
 ENTITY_SIGNALS = re.compile(
@@ -72,7 +79,7 @@ def _score(item: Item) -> int:
         return -1
     # Consumer gadgets, stock tips and lifestyle clickbait are not AI-business
     # events, even when they originate from an otherwise credible outlet.
-    if OFF_TOPIC.search(item.title):
+    if OFF_TOPIC.search(item.title) or _TICKER.search(item.title):
         return -1
     # Newsletter/digest wrappers and competition promos are not discrete events.
     if re.match(r"^(the download|weekly|daily brief|roundup|podcast|listen|"
@@ -166,8 +173,12 @@ def clean_title(title: str, source_name: str = "") -> str:
         text = _strip_section(text)
         m = _PUB_TAIL.search(text)
         if m:
-            tail = m.group(1).strip().lower()
-            if tail in PUBLISHER_TAILS or (src and tail == src):
+            raw_tail = m.group(1).strip()
+            tail = raw_tail.lower()
+            # A known publisher, the feed's own name, or a ticker-formatted
+            # company tail ("… - Tesla (NASDAQ:TSLA)") is publication furniture.
+            # Tickers are upper-case, so test the raw tail, not the lowered one.
+            if tail in PUBLISHER_TAILS or (src and tail == src) or _TICKER.search(raw_tail):
                 text = text[: m.start()].rstrip(" -\u2013\u2014|:,")
         if text == before:
             break

@@ -44,6 +44,22 @@ ALLOWLIST = {
     "sec.gov", "ftc.gov", "ec.europa.eu", "europa.eu",
 }
 
+# Publisher display names, as Google News reports them in <source>. Only used
+# when a Google News redirect could not be decoded and the real domain is
+# therefore unknown — in that case the name is the only signal we have, and an
+# unrecognised name means the item is dropped rather than waved through.
+TRUSTED_NAMES = {
+    "cnbc", "cnbc technology", "bloomberg", "bloomberg.com", "reuters",
+    "wsj", "the wall street journal", "techcrunch", "techcrunch ai",
+    "the information", "fortune", "forbes", "axios", "the guardian",
+    "the times", "the new york times", "new york times", "financial times",
+    "ft", "wired", "the verge", "ars technica", "mit technology review",
+    "the decoder", "venturebeat", "barrons", "marketwatch", "politico",
+    "npr", "bbc", "bbc news", "the economist", "ap news",
+    "associated press", "crunchbase news", "the register",
+    "business insider", "axios tech", "the atlantic",
+}
+
 # Explicit denylist, kept as documentation and a second line of defence: these
 # are outlets that slipped into earlier allowlists and produced low-grade
 # content (stock tips, gadget reviews, wire rewrites, off-topic TV news).
@@ -117,10 +133,12 @@ def is_credible(item: Item) -> bool:
     """
     domain = _domain(item)
 
-    # Unresolved Google redirect — cannot judge the publisher; keep so the
-    # event survives until a later run can decode and re-evaluate it.
+    # Unresolved Google redirect: the domain is hidden, so the allowlist cannot
+    # decide. Google does report the publisher *name*, so fall back to that.
+    # An unrecognised name is dropped — waving these through is exactly how
+    # blacklisted farms (e.g. "Kalkine Media") used to reach the archive.
     if domain in ("news.google.com", "google.com") and "/rss/articles/" in item.url:
-        return True
+        return (item.source_name or "").strip().lower() in TRUSTED_NAMES
 
     # Vendor newsroom gate: require an AI/compute signal in title or summary.
     if _matches(domain, VENDOR_NEWSROOMS):
