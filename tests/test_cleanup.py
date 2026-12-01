@@ -338,6 +338,7 @@ class TestArtifactsAndOverrides(unittest.TestCase):
                 (1, "sonnenfeld", "sonnenfeld", "Sonnenfeld", "company", 1),
                 (2, "denny", "denny", "Denny", "company", 1),
                 (3, "barron", "barron", "Barron", "company", 1),
+                (4, "denny's", "dennys", "Denny's", "company", 2),
             ],
         )
         conn.executemany(
@@ -350,7 +351,7 @@ class TestArtifactsAndOverrides(unittest.TestCase):
                 ("e4", "Barron's on Nvidia again", "https://www.reuters.com/s4"),
             ],
         )
-        for eid, ent in (("e1", 1), ("e2", 2), ("e3", 3), ("e4", 3)):
+        for eid, ent in (("e1", 1), ("e2", 2), ("e3", 3), ("e4", 3), ("e2", 4)):
             conn.execute("insert into event_entities (event_id, entity_id) values (?, ?)", (eid, ent))
         conn.commit()
         conn.close()
@@ -373,6 +374,14 @@ class TestArtifactsAndOverrides(unittest.TestCase):
         # Two independent mentions: no longer an extraction accident.
         plan = build_plan(self.conn, curated_keys=set())
         self.assertNotIn("barron", [d.key for d in plan.drops])
+
+    def test_pending_brand_survives_cleanup(self):
+        # "Denny's" is a legitimate grade-2 sighting: one mention, waiting for
+        # a second outlet. The reconcile runs on every build, so deleting it
+        # here would make "held back until two events" impossible to reach.
+        plan = build_plan(self.conn, curated_keys=set())
+        self.assertNotIn("denny's", [d.key for d in plan.drops])
+        self.assertNotIn("denny's", [r.key for r in plan.reclassify])
 
 
 if __name__ == "__main__":

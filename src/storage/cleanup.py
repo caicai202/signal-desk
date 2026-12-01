@@ -31,6 +31,7 @@ from ..pipeline.entities import (
     EntityVocab,
     classify_kind,
     entity_vocab,
+    is_generic_word,
     is_publishable_entity,
 )
 from ..pipeline.filter import clean_title
@@ -388,6 +389,12 @@ def build_plan(
         if is_publishable_entity(
             ref.name, ref.derived, ref.links, curated=in_gazetteer
         ):
+            continue
+        # A pending sighting (derived=2, one mention) is stored on purpose: it
+        # is waiting for a second outlet, not waiting to be deleted. Dropping it
+        # here would make "held back until two events" impossible, because this
+        # reconcile runs on every build.
+        if ref.derived >= 2 and ref.links < 2 and not is_generic_word(ref.name):
             continue
         reason = (
             "人工词表已移除的孤儿实体"
