@@ -60,6 +60,7 @@ entities:
     AI regulation: {slug: ai-regulation, kind: topic, desc: Policy and rules governing AI}
     AI Act: {slug: eu-ai-act, kind: topic, desc: European Union AI Act}
     funding: {slug: funding, kind: topic, desc: Venture financing rounds}
-    acquisition: {slug: acquisition, kind: topic, desc: Mergers and acquisitions}
+    # "acquisition" was removed: it is an ordinary headline noun, not an
+    # entity. Its curated dossier was thin content (see tests/test_leak_cases.py).
     data center: {slug: data-center, kind: topic, desc: Compute infrastructure}
     chips: {slug: chips, kind: topic, desc: Semiconductors and AI accelerators}

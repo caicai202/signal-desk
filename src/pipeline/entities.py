@@ -76,6 +76,13 @@ COMMON_WORDS = {
     "up", "videos", "was", "were", "what", "when", "where", "whether",
     "which", "while", "who", "will", "with", "would", "your", "wednesday",
     "globe", "mail", "investor", "avi", "says", "reports", "report",
+    # Words that reached production from real headlines on 2026-12-01.
+    # "Israel to Install 200,000 Nvidia Chips..." — an ordinary verb that is
+    # only capitalised because the whole headline is in title case, so the
+    # lower-case-occurrence heuristic cannot see it.
+    # "$4.7 Billion Acquisition of ..." / "Acquisition Interest" — an ordinary
+    # noun in the same family as the deal words below.
+    "install", "acquisition",
     # generic deal / legal / market nouns — events, not organisations
     "merger", "buyout", "spinoff", "stake", "bid", "pact", "antitrust",
     "probe", "ruling", "verdict", "hearing", "testimony", "shutdown",
@@ -191,10 +198,15 @@ def is_generic_word(name: str) -> bool:
     return False
 
 
-def is_publishable_entity(name: str, derived: int | bool, event_count: int = 0) -> bool:
+def is_publishable_entity(
+    name: str, derived: int | bool, event_count: int = 0, *, curated: bool = True
+) -> bool:
     """Whether an entity deserves an indexable dossier page.
 
-    Curated gazetteer entries (derived=0) are hand-vetted and always allowed.
+    Curated gazetteer entries (derived=0) are hand-vetted and allowed, but
+    only while their entry still exists in the gazetteer: `curated=False`
+    marks an orphan row left behind after an entry was removed. Rendering or
+    keeping such a row would resurrect a thin page on every build.
 
     Auto-discovered entities come in two grades:
       derived=1  confident — multi-word name, corporate suffix, or acronym.
@@ -209,7 +221,7 @@ def is_publishable_entity(name: str, derived: int | bool, event_count: int = 0) 
     build.
     """
     if not derived:
-        return True
+        return curated
     grade = 2 if derived is True else int(derived)
     if grade >= 2 and event_count < 2:
         return False
@@ -286,8 +298,16 @@ class EntityExtractor:
         # 2) discover unknown capitalized sequences (e.g. "Anthropic", "CoreWeave")
         candidates = re.findall(r"\b([A-Z][A-Za-z0-9&.]+(?:\s+[A-Z][A-Za-z0-9&.]+){0,2})\b", text)
         for raw in candidates:
-            parts = [p for p in raw.split() if p.lower() not in STOPWORDS]
+            raw_parts = raw.split()
+            parts = [p for p in raw_parts if p.lower() not in STOPWORDS]
             if not parts:
+                continue
+            # A stopword inside the capitalised sequence means what is left is
+            # a truncated fragment, not a name: "The New York" -> "York".
+            # That exact truncation created a "York" company dossier from the
+            # "- The New York Times" publisher tail. Do not blacklist "York"
+            # itself (it is a real place name) — fix the truncation instead.
+            if len(parts) < len(raw_parts):
                 continue
             name = " ".join(parts)
             if name.lower() in found:

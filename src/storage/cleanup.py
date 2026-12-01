@@ -42,6 +42,17 @@ ENTITY_MERGES: dict[str, str] = {
     "chip": "chips",
 }
 
+# Historical rows created by a known extraction bug. These names are NOT put
+# on the entity blocklist: "York" is a real place name. A row is dropped only
+# when *every* linked mention is explained by a longer name that the old
+# regex truncated. One independent mention ("York-based startup ...") keeps
+# the row, so a genuine York company discovered later is never deleted.
+TRUNCATION_ARTIFACTS: dict[str, tuple[str, ...]] = {
+    # "The New York" -> "York" (STOPWORDS stripped "The"/"New"); the stored
+    # bad row then matched "New-York" in another headline and reinforced itself.
+    "york": (r"new[\s-]+york",),
+}
+
 
 @dataclass
 class EntityRef:
@@ -148,6 +159,32 @@ def _link_count(conn: sqlite3.Connection, event_id: str) -> int:
     ).fetchone()[0]
 
 
+def _is_truncation_artifact(conn: sqlite3.Connection, ref: EntityRef) -> bool:
+    """True only if every linked mention is part of a longer, truncated name."""
+    patterns = TRUNCATION_ARTIFACTS.get(ref.key)
+    if not patterns or ref.links == 0:
+        return False
+    rows = conn.execute(
+        """
+        select e.title, e.summary from events e
+        join event_entities ee on ee.event_id = e.id
+        join entities en on en.id = ee.entity_id
+        where en.key = ?
+        """,
+        (ref.key,),
+    ).fetchall()
+    if not rows:
+        return False
+    token = re.escape(ref.key)
+    for title, summary in rows:
+        residual = f"{title or ''} {summary or ''}"
+        for pattern in patterns:
+            residual = re.sub(pattern, " ", residual, flags=re.IGNORECASE)
+        if re.search(r"(?<![A-Za-z])" + token + r"(?![A-Za-z])", residual, re.IGNORECASE):
+            return False  # an independent mention means this is a real name
+    return True
+
+
 def _briefs(conn: sqlite3.Connection) -> set[str]:
     return {row[0] for row in conn.execute("select entity_key from briefs")}
 
@@ -157,8 +194,15 @@ def build_plan(
     *,
     merges: dict[str, str] | None = None,
     overrides: dict[str, str] | None = None,
+    curated_keys: set[str] | None = None,
 ) -> Plan:
-    """Work out what a cleanup would do. Never writes."""
+    """Work out what a cleanup would do. Never writes.
+
+    `curated_keys` is the set of gazetteer names still present in the config.
+    When supplied, derived=0 rows whose entry has been removed are treated as
+    orphans and dropped. None (the default) keeps the old behaviour, so this
+    module stays usable without loading site.yaml.
+    """
     merges = dict(ENTITY_MERGES if merges is None else merges)
     overrides = dict(KIND_OVERRIDES if overrides is None else overrides)
     plan = Plan()
@@ -223,12 +267,31 @@ def build_plan(
     for ref in sorted(entities.values(), key=lambda r: r.key):
         if ref.key in merge_sources:
             continue
-        if is_publishable_entity(ref.name, ref.derived, ref.links):
+        in_gazetteer = (
+            curated_keys is None or not curated_keys or ref.key in curated_keys
+        )
+        if _is_truncation_artifact(conn, ref):
+            plan.drops.append(
+                DropEntity(
+                    key=ref.key, name=ref.name, kind=ref.kind, derived=ref.derived,
+                    links=ref.links,
+                    reason="提取规则截断产生的历史片段（New York → York）",
+                )
+            )
             continue
+        if is_publishable_entity(
+            ref.name, ref.derived, ref.links, curated=in_gazetteer
+        ):
+            continue
+        reason = (
+            "人工词表已移除的孤儿实体"
+            if ref.derived == 0 and not in_gazetteer
+            else "未通过发布门禁（泛词/媒体名/单次出现）"
+        )
         plan.drops.append(
             DropEntity(
                 key=ref.key, name=ref.name, kind=ref.kind, derived=ref.derived,
-                links=ref.links, reason="未通过发布门禁（泛词/媒体名/单次出现）",
+                links=ref.links, reason=reason,
             )
         )
 
@@ -280,7 +343,7 @@ def render_plan(plan: Plan) -> str:
     lines.append(f"\nC. 删除无意义实体页：{len(plan.drops)} 项（事件保留）")
     for d in plan.drops:
         lines.append(
-            f"  {d.name:26s} kind={d.kind:8s} derived={d.derived} 关联={d.links}"
+            f"  {d.name:26s} kind={d.kind:8s} derived={d.derived} 关联={d.links}  {d.reason}"
         )
 
     lines.append(f"\nD. 重复报道合并：{len(plan.event_merges)} 组")

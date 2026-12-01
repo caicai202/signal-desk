@@ -175,6 +175,18 @@ python cleanup_db.py data/signals.db --apply
 
 2026-12-01 对生产库实测：91 事件 / 110 实体 / 239 关联 → 90 / 91 / 210（唯一减少的事件是 Nuvacore 的重复报道），站内垃圾实体页清零，`chips` 档案页的关联事件从 11 条增至 16 条。
 
+## 实体门禁加固（2026-12-01 线上漏网案例）
+
+每日抓取曾生成三个低质量实体页。先只读回放生产库、确认来源，再决定修提取规则还是发布门禁，避免为消灭三个页面误杀真实实体：
+
+| 页面 | 真实来源 | 根因 | 修法 |
+|---|---|---|---|
+| `/companies/install` | Bloomberg 标题 `Israel to Install 200,000 Nvidia Chips...` | 普通动词，只因标题是 Title Case 才首字母大写，`_also_lowercase` 看不到小写形式 | `COMMON_WORDS` 补 `install`（证据驱动，不是按名称猜测） |
+| `/companies/york` | 发布商尾巴 `- The New York Times` | 候选 `The New York` 被 `STOPWORDS` 削掉 `The`/`New`，剩 `York`；坏行入库后又匹配 `New-York` 标题自我强化 | **修提取规则**：多词候选一旦被停用词削词就跳过（截断片段，不是名字）。**不屏蔽 `York`**——它是真实地名 |
+| `/topics/acquisition` | `config/site.yaml` 里手工加的 curated topic | `derived=0` 被门禁无条件放行；名字是泛词，3 条关联全来自标题里的普通名词 | 从词表移除该条；`is_publishable_entity(..., curated=False)` 让「词表已删但库里还在」的孤儿行不再发布；`cleanup_db.py` 按当前词表删除孤儿行 |
+
+存量 `York` 行由 `cleanup.py` 的 `TRUNCATION_ARTIFACTS` 定向清理：**只有每一条关联都能被 `New York` 这类更长的名字解释时才删**；只要有一处独立提及（如 `York-based startup`）就保留，因此不会误杀将来真正出现的 York 公司。回归测试见 `tests/test_leak_cases.py`（三个案例 + 真实公司/人物/地点/主题防误伤 + 孤儿行不渲染 + 截断片段定向清理）。
+
 ## 设计重构（实访标杆站后）
 
 实际截图研究了 Techmeme、Stratechery、Platformer、Exploding Topics 的首页后，按观察到的真实做法重做设计系统：

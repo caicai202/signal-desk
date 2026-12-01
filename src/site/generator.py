@@ -186,7 +186,9 @@ class SiteGenerator:
         # exist as rows in older databases. Drop them once here so every
         # downstream view — trending, dossiers, tags, listings, sitemap — is
         # built only from publishable entities. Curated gazetteer entries are
-        # hand-vetted and always kept; everything else is checked strictly.
+        # hand-vetted and kept only while their entry still exists in the
+        # gazetteer (an orphan row must not resurrect a removed page);
+        # everything else is checked strictly.
         # EventEntity links pointing at dropped rows are skipped below because
         # their id is missing from `id_to_entity`.
         from ..pipeline.entities import is_publishable_entity
@@ -204,11 +206,11 @@ class SiteGenerator:
                 link_counts[link.entity_id] += 1
         entities = [
             e for e in entities
-            if e.key in curated_keys
-            or is_publishable_entity(
+            if is_publishable_entity(
                 e.name,
                 int(e.derived) if e.derived is not None else 1,
                 link_counts.get(e.id, 0),
+                curated=(not curated_keys or e.key in curated_keys),
             )
         ]
 

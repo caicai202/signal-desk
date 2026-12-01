@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from src.config import Settings  # noqa: E402
 from src.storage.cleanup import apply_plan, build_plan, render_plan  # noqa: E402
 
 
@@ -56,7 +57,12 @@ def main() -> int:
         "entities": conn.execute("select count(*) from entities").fetchone()[0],
         "links": conn.execute("select count(*) from event_entities").fetchone()[0],
     }
-    plan = build_plan(conn)
+    curated_keys = {
+        name.lower()
+        for group in Settings.load().entities.values()
+        for name in group
+    }
+    plan = build_plan(conn, curated_keys=curated_keys)
     print(render_plan(plan))
     print()
     print(f"库：{db_path}")
