@@ -17,7 +17,7 @@
 </div>
 
 {% if featured %}
-<a href="/events/{{ featured.id }}.html" class="lead" style="display:block">
+<a href="{{ page_url('events', featured.id) }}" class="lead" style="display:block">
 {% if featured.image_path %}<img class="lead-image" src="{{ featured.image_path }}" alt="" loading="eager">{% endif %}
 <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:14px">
 <div class="kicker">The lead</div>
@@ -55,10 +55,10 @@
 {% for ev in events %}
 {% if not featured or ev.id != featured.id %}
 <article class="story story-with-image" data-cat="{{ ev.category }}" data-text="{{ (ev.title ~ ' ' ~ (ev.editor_note or ev.so_what or '') ~ ' ' ~ ev.source_name)|lower }}">
-{% if ev.image_path %}<a href="/events/{{ ev.id }}.html" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
+{% if ev.image_path %}<a href="{{ page_url('events', ev.id) }}" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
 <div class="story-main">
 <div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
-<h3><a href="/events/{{ ev.id }}.html">{{ ev.title }}</a></h3>
+<h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
 {% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
 </div>
@@ -76,7 +76,7 @@
 {% for ev in events[:9] %}
 <div class="wire-item">
 <div class="wire-time">{{ ev.published|date }}</div>
-<a href="/events/{{ ev.id }}.html">{{ ev.title }}</a>
+<a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a>
 <div class="wire-src">{{ ev.source_name }}</div>
 </div>
 {% endfor %}
@@ -85,7 +85,7 @@
 <div class="side-block">
 <div class="kicker-plain" style="margin-bottom:6px">Most tracked</div>
 {% for ent,count in trending %}
-<a class="side-link" href="/companies/{{ ent.slug }}.html"><span>{{ ent.name }}</span><span class="num">{{ count }}</span></a>
+<a class="side-link" href="{{ page_url('companies', ent.slug) }}"><span>{{ ent.name }}</span><span class="num">{{ count }}</span></a>
 {% endfor %}
 <div style="margin-top:10px"><a href="/companies/" style="font-size:11px;color:var(--link);font-weight:600">All companies →</a></div>
 </div>

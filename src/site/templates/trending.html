@@ -15,7 +15,7 @@
 <div class="kicker" style="margin-bottom:14px">Most tracked companies · {{ month_label }}</div>
 {% set maxc = (monthly_companies|map(attribute=1)|max) or 1 %}
 {% for ent,count in monthly_companies %}
-<a href="/companies/{{ ent.slug }}.html" style="display:block;padding:11px 0;border-bottom:1px solid var(--line)">
+<a href="{{ page_url('companies', ent.slug) }}" style="display:block;padding:11px 0;border-bottom:1px solid var(--line)">
 <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
 <span style="font-size:14px;font-weight:600">{{ loop.index }}. {{ ent.name }}</span>
 <span style="font-size:12px;color:var(--muted)">{{ count }} events</span>

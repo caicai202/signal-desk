@@ -206,7 +206,7 @@ footer a{color:var(--ink2)}
   if(input){input.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&input.value.trim()){
       e.preventDefault();
-      if(location.pathname==='/'||location.pathname==='/index.html'){
+      if(location.pathname==='/'){
         input.dispatchEvent(new Event('input'));
         var f=document.getElementById('feed');
         if(f)f.scrollIntoView({behavior:'smooth',block:'start'});

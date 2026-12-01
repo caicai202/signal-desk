@@ -9,7 +9,7 @@
 <h1 class="entity-title">{{ entity.name }}</h1>
 <p class="lede">{{ entity.description }}</p>
 
-{% if has_brief %}<p style="margin:14px 0 0;font-size:13px"><a href="/briefs/{{ entity.slug }}.html" style="color:var(--link);font-weight:600">Read the deep dive on {{ entity.name }} →</a></p>{% endif %}
+{% if has_brief %}<p style="margin:14px 0 0;font-size:13px"><a href="{{ page_url('briefs', entity.slug) }}" style="color:var(--link);font-weight:600">Read the deep dive on {{ entity.name }} →</a></p>{% endif %}
 
 <div class="stats">
 <div><div class="big">{{ stats.count }}</div><div class="lbl">Tracked events</div></div>
@@ -39,10 +39,10 @@
 
 {% for ev in events %}
 <article class="story story-with-image">
-{% if ev.image_path %}<a href="/events/{{ ev.id }}.html" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
+{% if ev.image_path %}<a href="{{ page_url('events', ev.id) }}" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
 <div class="story-main">
 <div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
-<h3><a href="/events/{{ ev.id }}.html">{{ ev.title }}</a></h3>
+<h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
 {% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
 </div>
@@ -66,7 +66,7 @@
 <div class="side-block">
 <div class="kicker-plain" style="margin-bottom:6px">Often appears with</div>
 {% for other,count in stats.co_occurring %}
-<a class="side-link" href="/{% if other.kind == 'company' %}companies{% elif other.kind == 'person' %}people{% else %}topics{% endif %}/{{ other.slug }}.html"><span>{{ other.name }}</span><span class="num">{{ count }}</span></a>
+<a class="side-link" href="{{ entity_path(other) }}"><span>{{ other.name }}</span><span class="num">{{ count }}</span></a>
 {% endfor %}
 </div>
 {% endif %}

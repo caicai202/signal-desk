@@ -39,7 +39,7 @@
 {% if entities %}
 <div class="rule"></div>
 <div class="kicker-plain" style="margin-bottom:8px">Filed under</div>
-<div>{% for e in entities %}<a class="pill" href="/{% if e.kind == 'company' %}companies{% elif e.kind == 'person' %}people{% else %}topics{% endif %}/{{ e.slug }}.html">{{ e.name }}</a>{% endfor %}</div>
+<div>{% for e in entities %}<a class="pill" href="{{ entity_path(e) }}">{{ e.name }}</a>{% endfor %}</div>
 {% endif %}
 
 {% if related %}
@@ -48,7 +48,7 @@
 {% for r in related %}
 <article class="story">
 <div class="byline"><strong>{{ r.source_name }}</strong> &nbsp;·&nbsp; {{ r.published|date }}</div>
-<h3><a href="/events/{{ r.id }}.html">{{ r.title }}</a></h3>
+<h3><a href="{{ page_url('events', r.id) }}">{{ r.title }}</a></h3>
 </article>
 {% endfor %}
 {% endif %}

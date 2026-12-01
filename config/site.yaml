@@ -10,7 +10,7 @@ site:
 
 navigation:
   - {label: Latest, path: /}
-  - {label: Analysis, path: /briefs/index.html}
+  - {label: Analysis, path: /briefs/}
   - {label: Trends, path: /trending/}
   - {label: Companies, path: /companies/}
   - {label: Topics, path: /topics/}

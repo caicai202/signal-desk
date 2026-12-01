@@ -11,7 +11,7 @@
 
 <div class="brief-index" style="border-top:none;margin-top:0">
 {% for item in briefs %}
-<a href="/briefs/{{ item.slug }}.html" style="align-items:baseline;padding:15px 0">
+<a href="{{ page_url('briefs', item.slug) }}" style="align-items:baseline;padding:15px 0">
 <span><strong style="font-family:'Newsreader',serif;font-size:20px;font-weight:600">{{ item.name }}</strong><br><span style="font-size:12.5px;color:var(--ink2)">{{ item.title }}</span></span>
 <span style="color:var(--muted);font-size:11px;white-space:nowrap">{{ item.count }} events</span>
 </a>

@@ -5,7 +5,7 @@
 <h1 class="entity-title" style="margin:10px 0 28px">{{ title }}</h1>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;max-width:900px">
 {% for e in entities %}
-<a href="/{% if e.kind == 'company' %}companies{% elif e.kind == 'person' %}people{% else %}topics{% endif %}/{{ e.slug }}.html" style="border:1px solid var(--line);border-radius:9px;padding:16px 18px;background:var(--card);display:block">
+<a href="{{ entity_path(e) }}" style="border:1px solid var(--line);border-radius:9px;padding:16px 18px;background:var(--card);display:block">
 <div style="font-weight:600;font-size:15px">{{ e.name }}</div>
 <div style="color:var(--muted);font-size:12px;margin-top:4px">{{ e.description }}</div>
 </a>

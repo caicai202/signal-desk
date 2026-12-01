@@ -137,6 +137,18 @@ Google News 聚合了成千上万家媒体，其中大量是改写通稿的 SEO 
 - **断链防护**：实体页的 "Often appears with" 和事件页的 "Filed under" 只链接到达标的实体，避免指向不存在的页面。构建后可用脚本扫描站内所有 `href` 验证，当前断链为 0。
 - **实体词表**：自动发现会过滤普通形容词（funding、Chinese、American 等），避免生成 "funding 公司页" 这类荒谬页面。
 - **三种归档口径**：公司 → `/companies/`，人物 → `/people/`，地理与政策概念 → `/topics/`。地名不再被当成公司页（`classify_kind` 负责），人物用人工词典兜底。
+- **无扩展名规范 URL**：磁盘上的文件仍叫 `events/abc.html`（Cloudflare Pages 靠它做映射），但对外输出的站内链接、canonical、sitemap、feed/Atom、JSON-LD 一律用 `/events/abc`。原因是 Pages 会把 `/events/abc.html` 308 跳到 `/events/abc`，继续输出带后缀的链接等于给每个访客和爬虫加一跳。所有页面 URL 只能由 `pretty_path()` / `page_url()` / `entity_path()` 生成（注册为模板全局函数），模板里不写死路径；资源（图片、CSS、JS、feed、favicon、sitemap）保留真实扩展名。外部直接访问旧 `.html` 地址仍由 Cloudflare 308，属可接受行为。
+
+验证：
+
+```bash
+python -m unittest tests.test_urls          # 13 项 URL 单测
+python verify_urls.py --out out --site-url https://sift.ccwu.cc   # 本地爬虫（模拟 Pages 路由）
+python verify_urls.py --remote https://signal-desk-97c.pages.dev \
+    --site-url https://sift.ccwu.cc        # 线上爬虫
+```
+
+爬虫覆盖 7 项：站内链接规范、canonical 一致唯一、sitemap 无后缀且全部有效、sitemap URL 直接 200 无跳转、资源可加载、旧垃圾实体路径真 404、无重复 canonical/断链/失效收录。本地构建不含 CI 图片缓存时会如实列出缺失图片数量，并在线上模式逐一复核。
 
 ## 档案库清理（清理历史脏数据）
 

@@ -11,7 +11,7 @@
 <span><strong style="color:var(--ink2)">By Signal Desk</strong></span>
 <span>Based on {{ brief.event_count }} tracked events</span>
 <span>Updated {{ brief.generated_at.strftime('%B %d, %Y') }}</span>
-<a href="/{% if entity.kind == 'company' %}companies{% elif entity.kind == 'person' %}people{% else %}topics{% endif %}/{{ entity.slug }}.html" style="color:var(--link)">View full record →</a>
+<a href="{{ entity_path(entity) }}" style="color:var(--link)">View full record →</a>
 </div>
 
 <div class="brief-body">
@@ -29,7 +29,7 @@ This analysis is generated from events tracked in our archive and reviewed by Si
 <div class="brief-index">
 <div class="kicker-plain" style="margin-bottom:6px">More deep dives</div>
 {% for other in others %}
-<a href="/briefs/{{ other.slug }}.html"><span>{{ other.name }}</span><span style="color:var(--muted);font-size:11px">{{ other.count }} events</span></a>
+<a href="{{ page_url('briefs', other.slug) }}"><span>{{ other.name }}</span><span style="color:var(--muted);font-size:11px">{{ other.count }} events</span></a>
 {% endfor %}
 </div>
 </div>

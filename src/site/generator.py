@@ -78,6 +78,42 @@ STATIC_PAGES = {
 }
 
 
+def pretty_path(rel: str) -> str:
+    """The public URL for a generated .html file.
+
+    Cloudflare Pages serves `events/abc.html` at `/events/abc` and 308-redirects
+    `/events/abc.html` to it. Files keep their .html names (that is what Pages
+    maps from), but every URL we emit — links, canonical, sitemap, feeds —
+    must be the extensionless form or we hand every visitor and crawler an
+    extra hop.
+    """
+    if rel == "index.html":
+        return "/"
+    if rel.endswith("/index.html"):
+        return "/" + rel[: -len("index.html")]
+    if rel.endswith(".html"):
+        return "/" + rel[: -len(".html")]
+    return "/" + rel
+
+
+def page_url(*parts: str) -> str:
+    """Build an internal page URL from path segments. Never adds .html.
+
+    Templates use this instead of hand-written paths so a future page type
+    cannot silently reintroduce the suffix.
+    """
+    segments = [str(p).strip("/") for p in parts if str(p).strip("/")]
+    return "/" + "/".join(segments) if segments else "/"
+
+
+def entity_path(entity) -> str:
+    """Canonical URL for a company / person / topic dossier."""
+    folder = {"company": "companies", "person": "people", "topic": "topics"}.get(
+        getattr(entity, "kind", ""), "topics"
+    )
+    return page_url(folder, entity.slug)
+
+
 class SiteGenerator:
     def __init__(self, settings: Settings, db: Database):
         self.settings = settings
@@ -88,6 +124,9 @@ class SiteGenerator:
             autoescape=select_autoescape(["html", "xml"]),
         )
         self.templates.filters["date"] = _date_filter
+        # Single source of truth for page links in every template.
+        self.templates.globals["page_url"] = page_url
+        self.templates.globals["entity_path"] = entity_path
 
     def generate(self) -> int:
         if self.out.exists():
@@ -440,13 +479,12 @@ class SiteGenerator:
 
         # Sitemap & robots
         urls = ["/", "/trending/", "/briefs/"] + [p["path"] for p in STATIC_PAGES.values()]
-        urls += [f"/events/{e.id}.html" for e in events]
-        urls += [f"/briefs/{ent.slug}.html" for _, ent in brief_entities]
+        urls += [page_url("events", e.id) for e in events]
+        urls += [page_url("briefs", ent.slug) for _, ent in brief_entities]
         for e in entities:
             if entity_stats[e.id]["count"] < 2:
                 continue
-            folder = {"company": "companies", "topic": "topics", "person": "people"}.get(e.kind, "topics")
-            urls.append(f"/{folder}/{e.slug}.html")
+            urls.append(entity_path(e))
         xml = self.templates.get_template("sitemap.xml").render(
             site_url=self.settings.site_url.rstrip("/"),
             urls=urls,
@@ -464,13 +502,9 @@ class SiteGenerator:
         path.parent.mkdir(parents=True, exist_ok=True)
         # base.html needs the real request path for a correct canonical URL.
         # Without this every page claimed to be the homepage and Google would
-        # treat the whole archive as duplicate content.
-        if rel == "index.html":
-            request_path = "/"
-        elif rel.endswith("/index.html"):
-            request_path = "/" + rel[: -len("index.html")]
-        else:
-            request_path = "/" + rel
+        # treat the whole archive as duplicate content. The path is the public
+        # (extensionless) URL, not the filename we write to disk.
+        request_path = pretty_path(rel)
         ctx = {**ctx, "request_path": ctx.get("request_path", request_path)}
         path.write_text(self.templates.get_template(template).render(**ctx), encoding="utf-8")
 
@@ -504,7 +538,7 @@ def _event_jsonld(ev: Event, settings: Settings) -> str:
         "description": ev.so_what or ev.summary,
         "articleSection": ev.category,
         "publisher": {"@type": "Organization", "name": settings.site.get("name", "")},
-        "mainEntityOfPage": f"{settings.site_url.rstrip('/')}/events/{ev.id}.html",
+        "mainEntityOfPage": f"{settings.site_url.rstrip('/')}{page_url('events', ev.id)}",
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -548,7 +582,7 @@ def _brief_jsonld(brief, ent: Entity, settings: Settings) -> str:
         "author": {"@type": "Organization", "name": settings.site.get("name", "")},
         "about": {"@type": "Thing", "name": ent.name},
         "publisher": {"@type": "Organization", "name": settings.site.get("name", "")},
-        "mainEntityOfPage": f"{settings.site_url.rstrip('/')}/briefs/{ent.slug}.html",
+        "mainEntityOfPage": f"{settings.site_url.rstrip('/')}{page_url('briefs', ent.slug)}",
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -600,7 +634,7 @@ def _write_feeds(out_dir: Path, site_url: str, events: list, site: dict) -> None
         f'<atom:link href={quoteattr(root + "/feed.xml")} rel="self" type="application/rss+xml"/>',
     ]
     for e in items:
-        link = f"{root}/events/{e.id}.html"
+        link = root + page_url("events", e.id)
         note = e.editor_note or e.so_what or e.summary or ""
         html = f"<p>{note}</p>"
         if e.image_path:
@@ -632,7 +666,7 @@ def _write_feeds(out_dir: Path, site_url: str, events: list, site: dict) -> None
         f"<author><name>{escape(name)}</name></author>",
     ]
     for e in items:
-        link = f"{root}/events/{e.id}.html"
+        link = root + page_url("events", e.id)
         note = e.editor_note or e.so_what or e.summary or ""
         atom += [
             "<entry>",
