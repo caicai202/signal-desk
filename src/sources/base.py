@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -20,10 +21,32 @@ def make_id(url: str) -> str:
     return hashlib.sha256(url.strip().encode("utf-8")).hexdigest()[:16]
 
 
+def decode_entities(value: str | None) -> str:
+    """Decode HTML entities exactly once and normalise non-breaking spaces.
+
+    Feeds hand us `S&amp;P`, `&nbsp;` and `&#8217;` verbatim. Left in place the
+    entity reaches the page title, the RSS <title> (where escape() turns it
+    into a literal `&amp;nbsp;`), the LLM prompt and the client-side search
+    index. Decoding happens HERE and only here: doing it again at render time
+    would decode twice (`&amp;nbsp;` -> `&nbsp;` -> a real NBSP) and make the
+    same string mean different things at different pipeline stages.
+
+    `html.unescape` handles exactly one level, which is the contract:
+    `&amp;nbsp;` becomes the literal text `&nbsp;`, NOT a space.
+    """
+    if not value:
+        return ""
+    return html.unescape(value).replace("\xa0", " ")
+
+
 def clean_text(value: str | None, max_len: int = 4000) -> str:
     if not value:
         return ""
+    # Order matters: real markup is removed first, so an escaped literal tag
+    # (`&lt;b&gt;`) survives decoding as visible text instead of being
+    # resurrected into a tag and then stripped.
     value = re.sub(r"<[^>]+>", " ", value)
+    value = decode_entities(value)
     value = re.sub(r"\s+", " ", value).strip()
     return value[:max_len]
 

@@ -234,5 +234,146 @@ class TestApply(CleanupTestCase):
         self.assertFalse(self.conn.in_transaction)
 
 
+class TestProductAndHoldAreSeparateFromDeletion(unittest.TestCase):
+    """A product is reclassified, a held row is untouched, a junk row is dropped.
+
+    These three outcomes used to be one number in the plan output, which made
+    "we deleted 7 entities" and "we fixed 7 kinds" read the same.
+    """
+
+    ENTITIES = [
+        (1, "chatgpt", "chatgpt", "ChatGPT", "company", 1),
+        (2, "chat", "chat", "Chat", "company", 1),
+        (3, "belgium", "belgium", "Belgium", "company", 1),
+        (4, "board", "board", "Board", "company", 1),
+    ]
+    EVENTS = [
+        ("e1", "ChatGPT hits a usage limit", "https://www.reuters.com/p1", "Reuters"),
+        ("e2", "Chat and Work merge", "https://www.reuters.com/p2", "Reuters"),
+        ("e3", "Data centres in Belgium", "https://www.reuters.com/p3", "Reuters"),
+        ("e4", "Board ties complicate a merger", "https://www.reuters.com/p4", "Reuters"),
+    ]
+    LINKS = [("e1", 1), ("e2", 2), ("e3", 3), ("e4", 4)]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "signals.db"
+        Database(self.path).engine.dispose()
+        conn = sqlite3.connect(self.path)
+        conn.executemany(
+            "insert into entities (id, key, slug, name, kind, derived, created_at) "
+            "values (?, ?, ?, ?, ?, ?, '2026-12-01 00:00:00')",
+            self.ENTITIES,
+        )
+        conn.executemany(
+            "insert into events (id, title, url, status, source_name, published, created_at) "
+            "values (?, ?, ?, 'published', ?, '2026-12-01 00:00:00', '2026-12-01 00:00:00')",
+            self.EVENTS,
+        )
+        for eid, ent in self.LINKS:
+            conn.execute("insert into event_entities (event_id, entity_id) values (?, ?)", (eid, ent))
+        conn.commit()
+        conn.close()
+        self.conn = sqlite3.connect(self.path)
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def plan(self):
+        return build_plan(self.conn, curated_keys=set())
+
+    def test_product_is_reclassified_not_dropped(self):
+        plan = self.plan()
+        kinds = {r.key: r.new_kind for r in plan.reclassify}
+        self.assertEqual(kinds.get("chatgpt"), "product")
+        self.assertNotIn("chatgpt", [d.key for d in plan.drops])
+
+    def test_held_row_is_reported_without_being_touched(self):
+        plan = self.plan()
+        held = {h.key: h for h in plan.held}
+        self.assertIn("chat", held)
+        self.assertTrue(held["chat"].reason.strip())
+        self.assertEqual(held["chat"].kind, "company", "hold must not change the kind")
+        self.assertNotIn("chat", [r.key for r in plan.reclassify])
+        self.assertNotIn("chat", [d.key for d in plan.drops])
+
+    def test_applying_the_plan_leaves_held_row_intact(self):
+        plan = self.plan()
+        apply_plan(self.conn, plan)
+        row = self.conn.execute(
+            "select kind, derived from entities where key='chat'"
+        ).fetchone()
+        self.assertEqual(tuple(row), ("company", 1))
+        links = self.conn.execute(
+            "select count(*) from event_entities ee join entities e on e.id=ee.entity_id "
+            "where e.key='chat'"
+        ).fetchone()[0]
+        self.assertEqual(links, 1)
+
+    def test_junk_row_still_dropped(self):
+        plan = self.plan()
+        self.assertIn("board", [d.key for d in plan.drops])
+
+    def test_second_plan_after_apply_has_nothing_to_do(self):
+        apply_plan(self.conn, self.plan())
+        again = self.plan()
+        self.assertEqual(again.drops, [])
+        self.assertEqual(again.reclassify, [])
+        self.assertEqual(again.repairs, [])
+
+
+class TestArtifactsAndOverrides(unittest.TestCase):
+    """Hand-recorded artifacts are dropped, and only while they stay single."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "signals.db"
+        Database(self.path).engine.dispose()
+        conn = sqlite3.connect(self.path)
+        conn.executemany(
+            "insert into entities (id, key, slug, name, kind, derived, created_at) "
+            "values (?, ?, ?, ?, ?, ?, '2026-12-01 00:00:00')",
+            [
+                (1, "sonnenfeld", "sonnenfeld", "Sonnenfeld", "company", 1),
+                (2, "denny", "denny", "Denny", "company", 1),
+                (3, "barron", "barron", "Barron", "company", 1),
+            ],
+        )
+        conn.executemany(
+            "insert into events (id, title, url, status, source_name, published, created_at) "
+            "values (?, ?, ?, 'published', 'Reuters', '2026-12-01 00:00:00', '2026-12-01 00:00:00')",
+            [
+                ("e1", "Yale's Sonnenfeld warns on AI capex", "https://www.reuters.com/s1"),
+                ("e2", "Denny's welcomes Jensen Huang back", "https://www.reuters.com/s2"),
+                ("e3", "Barron's likes this chip stock", "https://www.reuters.com/s3"),
+                ("e4", "Barron's on Nvidia again", "https://www.reuters.com/s4"),
+            ],
+        )
+        for eid, ent in (("e1", 1), ("e2", 2), ("e3", 3), ("e4", 3)):
+            conn.execute("insert into event_entities (event_id, entity_id) values (?, ?)", (eid, ent))
+        conn.commit()
+        conn.close()
+        self.conn = sqlite3.connect(self.path)
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def test_person_override(self):
+        plan = build_plan(self.conn, curated_keys=set())
+        kinds = {r.key: r.new_kind for r in plan.reclassify}
+        self.assertEqual(kinds.get("sonnenfeld"), "person")
+
+    def test_single_mention_artifact_is_dropped(self):
+        plan = build_plan(self.conn, curated_keys=set())
+        self.assertIn("denny", [d.key for d in plan.drops])
+
+    def test_artifact_with_real_coverage_is_kept(self):
+        # Two independent mentions: no longer an extraction accident.
+        plan = build_plan(self.conn, curated_keys=set())
+        self.assertNotIn("barron", [d.key for d in plan.drops])
+
+
 if __name__ == "__main__":
     unittest.main()

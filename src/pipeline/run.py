@@ -65,7 +65,9 @@ def run_pipeline(
     # Pre-compute entity names on the main thread. The extractor writes to the
     # DB (ensure_entity), so calling it from worker threads causes UNIQUE races.
     mentions_by_event = {
-        row["id"]: extractor.extract(f"{row['title']} {row['summary']}")
+        row["id"]: extractor.extract(
+            f"{row['title']} {row['summary']}", row["source_name"] or ""
+        )
         for row in snapshot
     }
     entity_names = {

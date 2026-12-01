@@ -27,14 +27,67 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from ..pipeline.entities import classify_kind, is_publishable_entity
+from ..pipeline.entities import (
+    EntityVocab,
+    classify_kind,
+    entity_vocab,
+    is_publishable_entity,
+)
 from ..pipeline.filter import clean_title
+from ..sources.base import decode_entities
 
 # Hand-vetted exceptions where the shape of the name says nothing useful.
 # `Musk` is a bare single token, so `classify_kind` calls it a company.
 KIND_OVERRIDES: dict[str, str] = {
     "musk": "person",
+    # "Yale's Jeffrey Sonnenfeld warns…" — a professor, not a company.
+    "sonnenfeld": "person",
 }
+
+# Rows created by extraction bugs that the *fixed* extractor can no longer
+# produce, but which the publish gate cannot reject on shape alone. Each entry
+# is tied to one recorded mention, so this is a repair list, not a blocklist:
+#   doesn        "Business Model Doesn't" — the contraction stem of "Doesn't"
+#   barron       "… - Barron's" — publisher tail, truncated at the apostrophe
+#   denny        "Denny's welcomes…" — brand possessive, truncated the same way
+#   flipitmoney  the outlet's own name, extracted as the subject of its story
+# The extractor rules (contraction stems, possessive handling, publisher-name
+# check) stop these from being created again; this map only removes the rows
+# that already exist.
+FRAGMENT_ARTIFACTS: dict[str, str] = {
+    "doesn": "缩写 Doesn't 的词干片段",
+    "barron": "发布商尾缀 Barron's 被撇号截断",
+    "denny": "品牌所有格 Denny's 被撇号截断",
+    "flipitmoney": "发布商自身名称被当作报道主体",
+}
+
+# Why a row's kind changed, in the plan output. Kept next to the overrides so
+# "product", "topic" and "person" corrections are never reported as one number.
+RECLASSIFY_REASONS: dict[str, str] = {
+    "person": "明确为个人",
+    "topic": "地理/类别名词归入 topic",
+    "product": "产品/平台名归入 product",
+}
+
+# A stored field is repaired only when it still contains an entity reference.
+# Without this guard the repair would also reshuffle ordinary double spaces and
+# touch rows that have nothing to do with HTML decoding.
+_ENTITY_REF = re.compile(
+    r"&(?:[a-zA-Z][a-zA-Z0-9]{1,31}|#\d{1,6}|#x[0-9a-fA-F]{1,6});"
+)
+
+
+def _repair_text(value: str | None) -> str:
+    """Decode HTML entities in a stored field, once.
+
+    Idempotent by construction rather than by promise: after the first pass the
+    text holds no `&…;` reference, so the guard above makes the second pass a
+    no-op. That is what lets stage 5 assert "running the plan twice changes
+    zero rows" without special-casing.
+    """
+    if not value or not _ENTITY_REF.search(value):
+        return value or ""
+    return re.sub(r"\s+", " ", decode_entities(value)).strip()
 
 # Same concept, two spellings. The curated plural topic wins: it is the row
 # already listed on /topics/ and it holds more events.
@@ -102,23 +155,51 @@ class MergeEvent:
 
 
 @dataclass
+class HeldEntity:
+    """Row kept as-is but withheld from publication by editorial review."""
+
+    key: str
+    name: str
+    kind: str
+    links: int
+    reason: str
+
+
+@dataclass
+class TextRepair:
+    """One field whose stored text still contains a raw HTML entity."""
+
+    event_id: str
+    field: str
+    old: str
+    new: str
+
+
+@dataclass
 class Plan:
     merges: list[MergeEntity] = field(default_factory=list)
     reclassify: list[Reclassify] = field(default_factory=list)
+    held: list[HeldEntity] = field(default_factory=list)
     drops: list[DropEntity] = field(default_factory=list)
     event_merges: list[MergeEvent] = field(default_factory=list)
+    repairs: list[TextRepair] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
     @property
     def empty(self) -> bool:
-        return not (self.merges or self.reclassify or self.drops or self.event_merges)
+        return not (
+            self.merges or self.reclassify or self.drops
+            or self.event_merges or self.repairs
+        )
 
     def as_dict(self) -> dict:
         return {
             "merges": [m.__dict__ for m in self.merges],
             "reclassify": [r.__dict__ for r in self.reclassify],
+            "held": [h.__dict__ for h in self.held],
             "drops": [d.__dict__ for d in self.drops],
             "event_merges": [m.__dict__ for m in self.event_merges],
+            "repairs": [r.__dict__ for r in self.repairs],
             "notes": self.notes,
         }
 
@@ -195,6 +276,7 @@ def build_plan(
     merges: dict[str, str] | None = None,
     overrides: dict[str, str] | None = None,
     curated_keys: set[str] | None = None,
+    vocab: EntityVocab | None = None,
 ) -> Plan:
     """Work out what a cleanup would do. Never writes.
 
@@ -202,9 +284,14 @@ def build_plan(
     When supplied, derived=0 rows whose entry has been removed are treated as
     orphans and dropped. None (the default) keeps the old behaviour, so this
     module stays usable without loading site.yaml.
+
+    `vocab` is the same product / category / hold vocabulary the extractor and
+    the renderer use. Passing it explicitly keeps a cleanup run from "fixing"
+    a product back into a company because it read a different list.
     """
     merges = dict(ENTITY_MERGES if merges is None else merges)
     overrides = dict(KIND_OVERRIDES if overrides is None else overrides)
+    vocab = vocab or entity_vocab()
     plan = Plan()
     entities = _entities(conn)
     briefs = _briefs(conn)
@@ -248,24 +335,43 @@ def build_plan(
         if ref.key in merge_sources:
             continue
         wanted = overrides.get(ref.key)
-        reason = "明确为个人" if wanted == "person" else ""
         if wanted is None:
             # Curated gazetteer rows (derived=0) carry hand-set kinds.
             if ref.derived == 0:
                 continue
-            wanted = classify_kind(ref.name)
-            reason = "地理/政策名词归入 topic"
-        if wanted != ref.kind:
-            plan.reclassify.append(
-                Reclassify(
-                    key=ref.key, name=ref.name, old_kind=ref.kind,
-                    new_kind=wanted, reason=reason,
-                )
+            wanted = classify_kind(ref.name, vocab)
+        if wanted == ref.kind:
+            continue
+        plan.reclassify.append(
+            Reclassify(
+                key=ref.key, name=ref.name, old_kind=ref.kind,
+                new_kind=wanted, reason=RECLASSIFY_REASONS.get(wanted, "类型修正"),
             )
+        )
 
     # 3) entities that should never have had a page
     for ref in sorted(entities.values(), key=lambda r: r.key):
         if ref.key in merge_sources:
+            continue
+        # Editorial hold comes before any gate: the row is neither deleted nor
+        # re-typeset, it simply does not publish until a human lifts the entry.
+        if ref.key in vocab.hold:
+            plan.held.append(
+                HeldEntity(
+                    key=ref.key, name=ref.name, kind=ref.kind, links=ref.links,
+                    reason=vocab.hold[ref.key] or "人工暂缓",
+                )
+            )
+            continue
+        # A recorded single-mention artifact. If the name ever accumulates real
+        # coverage it is no longer an artifact, so the rule stops applying.
+        if ref.key in FRAGMENT_ARTIFACTS and ref.links <= 1:
+            plan.drops.append(
+                DropEntity(
+                    key=ref.key, name=ref.name, kind=ref.kind, derived=ref.derived,
+                    links=ref.links, reason=FRAGMENT_ARTIFACTS[ref.key],
+                )
+            )
             continue
         in_gazetteer = (
             curated_keys is None or not curated_keys or ref.key in curated_keys
@@ -317,8 +423,23 @@ def build_plan(
                 )
             )
 
+    # 5) stored text that still carries raw HTML entities
+    for event_id, title, summary in conn.execute(
+        "select id, title, summary from events"
+    ).fetchall():
+        for column, value in (("title", title), ("summary", summary)):
+            fixed = _repair_text(value)
+            if fixed != (value or ""):
+                plan.repairs.append(
+                    TextRepair(event_id, column, value or "", fixed)
+                )
+
     if plan.merges or plan.drops or plan.event_merges:
         plan.notes.append("事件本身不会被删除；只有重复报道才会合并并删除重复的那一条")
+    if plan.held:
+        plan.notes.append("人工暂缓的实体不改 kind、不删关联，仅不发布；解除只需删掉配置项")
+    if plan.repairs:
+        plan.notes.append("文本修复只解码 HTML 实体，不改标题措辞；重复执行第二次为 0 条")
     return plan
 
 
@@ -336,21 +457,40 @@ def render_plan(plan: Plan) -> str:
             + (f"，综述 {m.brief} 迁移到 {m.target}" if m.brief else "")
         )
 
-    lines.append(f"\nB. kind 修正：{len(plan.reclassify)} 项")
+    lines.append(f"\nB. kind 修正：{len(plan.reclassify)} 项（实体保留，只改类型）")
     for r in plan.reclassify:
         lines.append(f"  {r.name:24s} {r.old_kind:8s} -> {r.new_kind:8s} ({r.reason})")
 
-    lines.append(f"\nC. 删除无意义实体页：{len(plan.drops)} 项（事件保留）")
+    lines.append(f"\nC. 人工暂缓：{len(plan.held)} 项（数据不动，仅不发布）")
+    for h in plan.held:
+        lines.append(
+            f"  {h.name:24s} kind={h.kind:8s} 关联={h.links}  {h.reason}"
+        )
+
+    lines.append(f"\nD. 删除无意义实体页：{len(plan.drops)} 项（事件保留）")
     for d in plan.drops:
         lines.append(
             f"  {d.name:26s} kind={d.kind:8s} derived={d.derived} 关联={d.links}  {d.reason}"
         )
 
-    lines.append(f"\nD. 重复报道合并：{len(plan.event_merges)} 组")
+    lines.append(f"\nE. 重复报道合并：{len(plan.event_merges)} 组")
     for m in plan.event_merges:
         lines.append(f"  删除 {m.drop_id[:12]} ← 保留 {m.keep_id[:12]}")
         lines.append(f"      {m.title[:70]}")
         lines.append(f"      [{m.source_name}] 关联 {m.links} 条")
+
+    lines.append(f"\nF. HTML 实体修复：{len(plan.repairs)} 个字段")
+    by_event: dict[str, int] = {}
+    for r in plan.repairs:
+        by_event[r.event_id] = by_event.get(r.event_id, 0) + 1
+    lines.append(f"  涉及 {len(by_event)} 条事件（每条最多 2 个字段）")
+    for r in plan.repairs[:8]:
+        before = r.old[:58].replace("\xa0", " ")
+        after = r.new[:58]
+        lines.append(f"  {r.event_id[:12]}.{r.field}: {before!r}")
+        lines.append(f"      -> {after!r}")
+    if len(plan.repairs) > 8:
+        lines.append(f"  … 其余 {len(plan.repairs) - 8} 个字段见 JSON 计划")
 
     if plan.notes:
         lines.append("\n说明")
@@ -399,6 +539,12 @@ def _undo_snapshot(conn: sqlite3.Connection, plan: Plan) -> dict:
             "select * from briefs where entity_key in (%s)" % ",".join("?" * len(plan.merges)),
             [m.source for m in plan.merges],
         ),
+        # text repairs store only the exact previous value, so an undo restores
+        # the field byte for byte instead of re-deriving it
+        "repairs": [
+            {"event_id": r.event_id, "field": r.field, "old": r.old}
+            for r in plan.repairs
+        ],
     }
 
 
@@ -441,6 +587,12 @@ def _execute_plan(conn: sqlite3.Connection, plan: Plan) -> None:
 
     for d in plan.drops:
         conn.execute("delete from entities where key = ?", (d.key,))
+
+    for r in plan.repairs:
+        # column name comes from our own constant, never from user input
+        conn.execute(
+            f"update events set {r.field} = ? where id = ?", (r.new, r.event_id)
+        )
 
 
 def _counts(conn: sqlite3.Connection) -> dict[str, int]:
@@ -548,6 +700,15 @@ def restore_undo(conn: sqlite3.Connection, undo: dict) -> None:
             )
         for key in undo.get("created_brief_keys") or []:
             conn.execute("delete from briefs where entity_key = ?", (key,))
+        for item in (
+            undo.get("repairs")
+            or (undo.get("rows") or {}).get("repairs")
+            or []
+        ):
+            conn.execute(
+                f"update events set {item['field']} = ? where id = ?",
+                (item["old"], item["event_id"]),
+            )
         if created:
             conn.execute(
                 "delete from event_entities where id in (%s)" % ",".join("?" * len(created)),

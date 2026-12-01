@@ -106,12 +106,47 @@ def page_url(*parts: str) -> str:
     return "/" + "/".join(segments) if segments else "/"
 
 
+# One place that maps an entity kind to its URL directory and its listing.
+# A new kind added here is automatically routed; an unknown kind falls back to
+# topics rather than inventing a directory that nothing links to.
+KIND_DIRS = {
+    "company": "companies",
+    "person": "people",
+    "topic": "topics",
+    "product": "products",
+}
+
+KIND_LABELS = {
+    "companies": "Companies",
+    "people": "People",
+    "topics": "Topics",
+    "products": "Products",
+}
+
+
 def entity_path(entity) -> str:
-    """Canonical URL for a company / person / topic dossier."""
-    folder = {"company": "companies", "person": "people", "topic": "topics"}.get(
-        getattr(entity, "kind", ""), "topics"
-    )
+    """Canonical URL for a company / person / topic / product dossier."""
+    folder = KIND_DIRS.get(getattr(entity, "kind", ""), KIND_DIRS["topic"])
     return page_url(folder, entity.slug)
+
+
+def renders_page(kind: str, event_count: int, publish_products: bool = False) -> bool:
+    """The single predicate deciding whether an entity has a dossier page.
+
+    Previously `count >= 2` was re-implemented in five places (event-page tags,
+    co-occurring links, the entity loop, three listings, the sitemap). Adding a
+    kind that is stored but not published — products, while
+    `entity_rules.publish_products` is false — would have made those copies
+    disagree and produced links to pages that do not exist.
+
+    A product additionally needs the publication switch: the classification is
+    allowed to be right while the page is still withheld.
+    """
+    if event_count < 2:
+        return False
+    if kind == "product" and not publish_products:
+        return False
+    return True
 
 
 class SiteGenerator:
@@ -129,12 +164,21 @@ class SiteGenerator:
         self.templates.globals["entity_path"] = entity_path
 
     def generate(self) -> int:
+        # Read once: this single flag decides whether product dossiers exist at
+        # all. While false, the products/ directory is not even created, so a
+        # build with the switch off is byte-identical to one from before the
+        # product kind existed.
+        publish_products = bool(
+            (self.settings.entity_rules or {}).get("publish_products", False)
+        )
         if self.out.exists():
             shutil.rmtree(self.out)
         (self.out / "events").mkdir(parents=True, exist_ok=True)
         (self.out / "companies").mkdir(parents=True, exist_ok=True)
         (self.out / "topics").mkdir(parents=True, exist_ok=True)
         (self.out / "people").mkdir(parents=True, exist_ok=True)
+        if publish_products:
+            (self.out / "products").mkdir(parents=True, exist_ok=True)
         (self.out / "briefs").mkdir(parents=True, exist_ok=True)
         # Copy persistent original images into the published site after the wipe.
         image_src = self.settings.db_path.parent / "images"
@@ -214,11 +258,33 @@ class SiteGenerator:
             )
         ]
 
+        publish_products = bool(
+            (self.settings.entity_rules or {}).get("publish_products", False)
+        )
+        if not publish_products:
+            # Products stay in the database with their event links and their
+            # own kind; they are simply not rendered. Dropping them here (one
+            # point, before any view is built) is what keeps event tags,
+            # co-occurrence, the search index, listings and the sitemap from
+            # disagreeing — a product tag would otherwise link to a page that
+            # was deliberately never written.
+            entities = [e for e in entities if e.kind != "product"]
+
         # index event -> entity names
         events_by_entity: dict[int, list[Event]] = {}
         entities_by_event: dict[str, list[Entity]] = {}
         id_to_entity = {e.id: e for e in entities}
         id_to_event = {e.id: e for e in events}
+
+        def has_page(entity_id: int) -> bool:
+            """Same answer everywhere a link to a dossier is emitted."""
+            ent = id_to_entity.get(entity_id)
+            if ent is None:
+                return False
+            return renders_page(
+                ent.kind, len(events_by_entity.get(entity_id, [])), publish_products
+            )
+
         for link in event_entity:
             ev = id_to_event.get(link.event_id)
             ent = id_to_entity.get(link.entity_id)
@@ -275,7 +341,7 @@ class SiteGenerator:
             co_occurring = [
                 (id_to_entity[eid], count)
                 for eid, count in co_counter.most_common(20)
-                if len(events_by_entity.get(eid, [])) >= 2
+                if has_page(eid)
             ][:6]
             entity_stats[ent.id] = {
                 "count": len(evs),
@@ -384,19 +450,19 @@ class SiteGenerator:
             self._write(f"events/{ev.id}.html", "event.html", {
                 **base_ctx,
                 "event": ev,
-                "entities": [x for x in linked if entity_stats[x.id]["count"] >= 2],
+                "entities": [x for x in linked if has_page(x.id)],
                 "related": list(related.values())[:6],
                 "jsonld": _event_jsonld(ev, self.settings),
             })
 
-        # Entity pages (companies / topics / people).
-        # Only entities with 2+ events get a page: single-event dossiers are
-        # thin content that drags down site quality in Google's eyes. They
-        # still appear as tags on the event pages themselves.
+        # Entity pages (companies / people / topics / products).
+        # Only entities with a page-worthy archive get a dossier: single-event
+        # dossiers are thin content that drags down site quality in Google's
+        # eyes. They still appear as tags on the event pages themselves.
         for ent in entities:
-            if entity_stats[ent.id]["count"] < 2:
+            if not has_page(ent.id):
                 continue
-            folder = {"company": "companies", "topic": "topics", "person": "people"}.get(ent.kind, "topics")
+            folder = KIND_DIRS.get(ent.kind, KIND_DIRS["topic"])
             self._write(f"{folder}/{ent.slug}.html", "entity.html", {
                 **base_ctx,
                 "entity": ent,
@@ -443,17 +509,17 @@ class SiteGenerator:
             ],
         })
 
-        # Index pages — only entities that have a real dossier page
-        dossier_entities = [e for e in entities if entity_stats[e.id]["count"] >= 2]
-        self._write("companies/index.html", "listing.html", {
-            **base_ctx, "title": "Companies", "entities": [e for e in dossier_entities if e.kind == "company"],
-        })
-        self._write("topics/index.html", "listing.html", {
-            **base_ctx, "title": "Topics", "entities": [e for e in dossier_entities if e.kind == "topic"],
-        })
-        self._write("people/index.html", "listing.html", {
-            **base_ctx, "title": "People", "entities": [e for e in dossier_entities if e.kind == "person"],
-        })
+        # Index pages — only entities that have a real dossier page.
+        # The products listing is emitted only when product pages are enabled,
+        # so an empty directory never becomes a crawlable dead end.
+        for kind, folder in KIND_DIRS.items():
+            if folder == "products" and not publish_products:
+                continue
+            self._write(f"{folder}/index.html", "listing.html", {
+                **base_ctx,
+                "title": KIND_LABELS[folder],
+                "entities": [e for e in entities if e.kind == kind and has_page(e.id)],
+            })
 
         # Trends page — indexable statistics
         (self.out / "trending").mkdir(parents=True, exist_ok=True)
@@ -484,7 +550,7 @@ class SiteGenerator:
         urls += [page_url("events", e.id) for e in events]
         urls += [page_url("briefs", ent.slug) for _, ent in brief_entities]
         for e in entities:
-            if entity_stats[e.id]["count"] < 2:
+            if not has_page(e.id):
                 continue
             urls.append(entity_path(e))
         xml = self.templates.get_template("sitemap.xml").render(

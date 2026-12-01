@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
+import yaml
 from sqlalchemy import select
 
 from ..config import Settings
@@ -133,7 +135,36 @@ COMMON_WORDS = {
     "information", "decoder", "marketwatch", "benzinga", "zacks",
     "investopedia", "thestreet", "motley fool", "seeking alpha",
     "yahoo finance", "business insider", "the atlantic", "semafor",
+    # --- evidence from the 2026-12-01 audit of 64 single-link entities ---
+    # Every word below actually reached production as a "company" because it
+    # was capitalised inside a title-case headline ("Who Dropped The Ball",
+    # "Room for 1 Winner"). No capitalisation rule can separate these from a
+    # real name — `Now` and `Nuvacore` have identical case profiles — so the
+    # vocabulary is the only honest gate. Each entry is a recorded event.
+    "administration", "ball", "complicating", "democrats", "dropped",
+    "empire", "founders", "interest", "irish", "need", "now", "per",
+    "probably", "room", "sheet", "stealth", "unclear", "unicorns",
+    "unpacking", "winner",
+    # "Work" survived only as the left half of the cross-sentence join
+    # "Chat and Work. OpenAI" — an ordinary noun in every reading.
+    "work",
 }
+
+# Contraction stems, not words: a candidate immediately followed by 't/'s/'re
+# and whose stem is listed here is the fragment of a contraction ("Doesn't" ->
+# "Doesn"), never a name. Kept separate from COMMON_WORDS because the stem
+# alone ("doesn") is not an English word and must not be treated as one.
+CONTRACTION_STEMS = {
+    "doesn", "isn", "don", "won", "can", "didn", "hasn", "haven", "aren",
+    "wasn", "weren", "couldn", "wouldn", "shouldn", "ain", "mustn", "needn",
+}
+
+# One capitalised token, optionally dotted ("Ripik.ai"), never ending on the
+# sentence period. The old pattern let a trailing "." join two sentences into
+# one candidate ("Chat and Work. OpenAI" -> "Work OpenAI").
+_NAME_TOKEN = r"[A-Z][A-Za-z0-9&]*(?:\.[A-Za-z0-9&]+)*"
+_NAME_SEQ = re.compile(rf"\b({_NAME_TOKEN}(?:\s+{_NAME_TOKEN}){{0,2}})\b")
+
 
 SUFFIXES = ("AI", "Labs", "Systems", "Technologies", "Tech", "Capital", "Ventures", "Ltd", "Inc")
 
@@ -148,6 +179,10 @@ GEOGRAPHY = {
     "britain", "united kingdom", "ireland", "netherlands", "sweden",
     "canada", "mexico", "brazil", "australia", "washington", "brussels",
     "silicon valley", "europe", "asia", "africa", "middle east",
+    # Reached production as "companies" on 2026-12-01: places, states and one
+    # university. A dossier is still useful here, so they are re-filed as
+    # topics rather than deleted — the fix is the kind, not the entity.
+    "belgium", "iran", "texas", "virginia", "sydney", "yale",
 }
 
 # Terms that name a concept or a rule, never a company.
@@ -157,9 +192,68 @@ TOPIC_TERMS = {
 }
 
 
-def classify_kind(name: str) -> str:
+@dataclass(frozen=True)
+class EntityVocab:
+    """Vocabulary that comes from config, never from a second list in Python."""
+
+    products: frozenset[str]
+    categories: frozenset[str]
+    hold: dict[str, str]  # entity key -> why it is withheld from publication
+
+
+SITE_YAML = Path(__file__).resolve().parents[2] / "config" / "site.yaml"
+_VOCAB: EntityVocab | None = None
+_VOCAB_STAMP: float | None = None
+
+
+def _read_vocab() -> EntityVocab:
+    try:
+        raw = yaml.safe_load(SITE_YAML.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        raw = {}
+    rules = raw.get("entity_rules") or {}
+    products = (raw.get("entities") or {}).get("products") or {}
+    return EntityVocab(
+        products=frozenset(str(k).strip().lower() for k in products),
+        categories=frozenset(
+            str(v).strip().lower() for v in (rules.get("categories") or [])
+        ),
+        hold={
+            str(k).strip().lower(): str(v or "")
+            for k, v in (rules.get("hold") or {}).items()
+        },
+    )
+
+
+def entity_vocab(force: bool = False) -> EntityVocab:
+    """`config/site.yaml` as a vocabulary, cached until the file changes.
+
+    `site.yaml` is the single source of truth for which names are products,
+    which words are category topics, and which entities are on editorial hold.
+    Keeping the list here as well would drift; the mtime check makes an edit to
+    the YAML take effect immediately, including inside a running test suite.
+    """
+    global _VOCAB, _VOCAB_STAMP
+    try:
+        stamp = SITE_YAML.stat().st_mtime
+    except OSError:
+        stamp = -1.0
+    if force or _VOCAB is None or stamp != _VOCAB_STAMP:
+        _VOCAB = _read_vocab()
+        _VOCAB_STAMP = stamp
+    return _VOCAB
+
+
+def classify_kind(name: str, vocab: EntityVocab | None = None) -> str:
     """Best guess at what kind of thing a discovered name is."""
     key = (name or "").strip().lower()
+    v = vocab or entity_vocab()
+    # Products first: a product is not a company, and the distinction is what
+    # keeps /companies/ from slowly filling with software names.
+    if key in v.products:
+        return "product"
+    if key in v.categories:
+        return "topic"
     if key in GEOGRAPHY:
         return "topic"
     if key in TOPIC_TERMS:
@@ -184,6 +278,10 @@ def is_generic_word(name: str) -> bool:
         return True
     if len(key) < 3 or len(key) > 40:
         return True
+    # A name that still carries an entity reference is a decoding artifact,
+    # not a name: "S&amp" was created when `&` terminated the token regex.
+    if re.search(r"&(?:amp|lt|gt|quot|nbsp|#\d{1,6});?", key):
+        return True
     # Domain fragments accidentally promoted to entities ("Bloomberg.com" ->
     # "bloomberg-com") are never real companies.
     if re.search(r"[.\-](com|ai|io|net|org|co|tech|news|inc|ltd)$", key):
@@ -199,7 +297,12 @@ def is_generic_word(name: str) -> bool:
 
 
 def is_publishable_entity(
-    name: str, derived: int | bool, event_count: int = 0, *, curated: bool = True
+    name: str,
+    derived: int | bool,
+    event_count: int = 0,
+    *,
+    curated: bool = True,
+    vocab: EntityVocab | None = None,
 ) -> bool:
     """Whether an entity deserves an indexable dossier page.
 
@@ -216,10 +319,15 @@ def is_publishable_entity(
                  more likely to be a sentence-initial noun ("Board", "Valued")
                  than a company.
 
-    Old rows for ordinary words, outlet names and places still live in the
-    database, and rendering them would recreate meaningless thin pages on every
-    build.
+    `entity_rules.hold` in site.yaml withholds an entity regardless of grade.
+    It is a review queue, not a blacklist: the row keeps its `kind` and links,
+    and removing the entry restores publication. Every check that decides
+    whether a page exists goes through this function, so a held entity cannot
+    leak in through a second code path.
     """
+    v = vocab or entity_vocab()
+    if (name or "").strip().lower() in v.hold:
+        return False
     if not derived:
         return curated
     grade = 2 if derived is True else int(derived)
@@ -239,7 +347,10 @@ class Mention:
 
 
 def slugify(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    # "Denny's" -> "dennys", not "denny-s": an apostrophe is orthography, not
+    # a word boundary, and a published dossier should not carry it in the URL.
+    cleaned = (value or "").lower().replace("'", "").replace("\u2019", "")
+    return re.sub(r"[^a-z0-9]+", "-", cleaned).strip("-")
 
 
 class EntityExtractor:
@@ -278,8 +389,12 @@ class EntityExtractor:
         )
         return len(anycase) > len(exact)
 
-    def extract(self, text: str) -> list[Mention]:
-        """Find entities in text and persist any new ones. Returns unique mentions."""
+    def extract(self, text: str, source_name: str = "") -> list[Mention]:
+        """Find entities in text and persist any new ones. Returns unique mentions.
+
+        `source_name` is the outlet that published the text. A candidate that
+        is just the outlet's own name is the publisher, not the subject.
+        """
         found: dict[str, Mention] = {}
 
         # 1) exact matches from gazetteer (longest names first).
@@ -292,12 +407,24 @@ class EntityExtractor:
             mention = self.known[key]
             if mention.derived and is_generic_word(key):
                 continue
-            if re.search(r"(?<![a-z])" + re.escape(key) + r"(?![a-z])", text, re.IGNORECASE):
-                found[key] = mention
+            if not re.search(
+                r"(?<![a-z])" + re.escape(key) + r"(?![a-z])", text, re.IGNORECASE
+            ):
+                continue
+            # Stored rows skipped this check entirely, which is exactly how
+            # "Now" / "York" kept growing: a row that entered once matched
+            # forever, in any casing. The same-document lower-case evidence is
+            # the only reliable signal left, because a title-case headline
+            # capitalises ordinary words and real names identically.
+            if mention.derived and self._also_lowercase(mention.name, text):
+                continue
+            found[key] = mention
 
         # 2) discover unknown capitalized sequences (e.g. "Anthropic", "CoreWeave")
-        candidates = re.findall(r"\b([A-Z][A-Za-z0-9&.]+(?:\s+[A-Z][A-Za-z0-9&.]+){0,2})\b", text)
-        for raw in candidates:
+        # finditer, not findall: the apostrophe rules below need to know what
+        # immediately follows the match in the source text.
+        for match in _NAME_SEQ.finditer(text):
+            raw = match.group(1)
             raw_parts = raw.split()
             parts = [p for p in raw_parts if p.lower() not in STOPWORDS]
             if not parts:
@@ -312,6 +439,25 @@ class EntityExtractor:
             name = " ".join(parts)
             if name.lower() in found:
                 continue
+            # The outlet's own name is never the subject of its own story:
+            # "FlipItMoney" was created exactly this way.
+            if source_name and slugify(name) == slugify(source_name):
+                continue
+
+            # An apostrophe straight after the token means the match stopped
+            # inside a longer word. Two different cases, two different fates:
+            #   "Doesn't"  -> the stem of a contraction: not a name at all
+            #   "Denny's"  -> a real brand in the possessive: keep it whole,
+            #                 but hold it back until a second outlet mentions it
+            possessive = False
+            apos = re.match(r"['\u2019]([a-z]{1,2})\b", text[match.end():])
+            if apos and len(parts) == 1:
+                suffix = apos.group(1).lower()
+                if suffix == "t" and name.lower() in CONTRACTION_STEMS:
+                    continue
+                if suffix == "s":
+                    possessive = True
+                    name = raw + apos.group(0)
             # Must look like an org: single proper noun or ends with a known suffix
             looks_like_org = (
                 len(parts) == 1 and len(name) >= 3 and not name.isupper()
@@ -343,7 +489,11 @@ class EntityExtractor:
             #   1 = multi-word, corporate suffix, or an acronym (IBM, TSMC, AWS)
             #   2 = bare single token -> stored, but held back from publication
             #       until it appears in at least two distinct events.
-            confident = (
+            # A possessive brand ("Denny's") is always grade 2: the possessive
+            # itself is evidence that the headline is using the name
+            # attributively ("Denny's welcomes…"), which is weaker than a
+            # company appearing as the subject of a deal.
+            confident = not possessive and (
                 len(parts) >= 2
                 or any(name.lower().endswith(s.lower()) for s in SUFFIXES)
                 or (name.isupper() and 2 <= len(name) <= 6)

@@ -64,3 +64,38 @@ entities:
     # entity. Its curated dossier was thin content (see tests/test_leak_cases.py).
     data center: {slug: data-center, kind: topic, desc: Compute infrastructure}
     chips: {slug: chips, kind: topic, desc: Semiconductors and AI accelerators}
+  # Products are their own kind, not a company alias: a dossier for ChatGPT is
+  # not a dossier for OpenAI. This group is the ONLY definition of "product" in
+  # the codebase — `entity_vocab()` in src/pipeline/entities.py reads it, so
+  # adding a name here is enough to make classify_kind(), cleanup and the
+  # renderer agree. Never keep a second list in Python.
+  products:
+    Azure: {slug: azure, kind: product, desc: Microsoft cloud platform}
+    ChatGPT: {slug: chatgpt, kind: product, desc: OpenAI assistant}
+    Claude: {slug: claude, kind: product, desc: Anthropic assistant}
+    Docs: {slug: docs, kind: product, desc: AWS AI-native document tool}
+    Excel: {slug: excel, kind: product, desc: Microsoft spreadsheet}
+    PowerPoint: {slug: powerpoint, kind: product, desc: Microsoft presentation software}
+    Sheets: {slug: sheets, kind: product, desc: AWS AI-native spreadsheet}
+    Siri: {slug: siri, kind: product, desc: Apple voice assistant}
+    Slides: {slug: slides, kind: product, desc: AWS AI-native presentation tool}
+    Word: {slug: word, kind: product, desc: Microsoft word processor}
+
+# Rules applied on top of the gazetteer. `publish_products` is the single
+# switch for product dossier pages: false means products are extracted, stored
+# and linked to events, but get no page, no sitemap entry, no listing and no
+# navigation link. Flipping it to true must light up every entry point at once
+# (see renders_page() in src/site/generator.py).
+#
+# `hold` is an editorial review queue, not a blacklist: the row and its event
+# links stay in the database, the page is withheld, and the original `kind` is
+# left untouched. Every entry needs a reason so it can be lifted individually.
+entity_rules:
+  publish_products: false
+  categories: [biotech, fintech, robotics, nudify]
+  hold:
+    chat: "OpenAI product-line name in 'Chat and Work'; not confirmed as its own product"
+    current: "Crunchbase valuation-model name; ownership of the concept unclear"
+    muse: "AI agent name; product vs codename not confirmed"
+    quick: "AWS feature name ('dubbed Quick'); not a standalone product"
+    instinct: "Agent vendor named alongside OpenAI/Meta/Google; evidence insufficient"

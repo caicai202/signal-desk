@@ -18,6 +18,7 @@ class Settings:
     navigation: list = field(default_factory=list)
     sources: list = field(default_factory=list)
     entities: dict = field(default_factory=dict)
+    entity_rules: dict = field(default_factory=dict)
     adsense: dict = field(default_factory=dict)
     llm_provider: str = "none"
     llm_api_key: str = ""
@@ -43,6 +44,7 @@ class Settings:
             navigation=site_cfg.get("navigation", []),
             sources=src_cfg.get("sources", []),
             entities=site_cfg.get("entities", {}),
+            entity_rules=site_cfg.get("entity_rules", {}),
             adsense=adsense,
             llm_provider=os.getenv("LLM_PROVIDER", "none").lower(),
             llm_api_key=os.getenv("LLM_API_KEY", ""),

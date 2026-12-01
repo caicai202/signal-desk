@@ -152,6 +152,19 @@ _SECTION_PREFIX = re.compile(
 _PUB_TAIL = re.compile(r"\s+[-\u2013\u2014|]\s+([^-\u2013\u2014|]{2,40})\s*$")
 
 
+def _pub_key(text: str) -> str:
+    """Comparison key for publisher names: "Barron's" == "barrons" == "Barron".
+
+    Aggregators spell the same outlet several ways. Stripping the apostrophe
+    (not the plural s) and every non-letter makes the tail comparison robust
+    without any second list of spellings.
+    """
+    return re.sub(r"[^a-z]", "", (text or "").strip().lower().replace("'", "").replace("\u2019", ""))
+
+
+_PUBLISHER_KEYS = {_pub_key(name) for name in PUBLISHER_TAILS}
+
+
 def _strip_section(text: str) -> str:
     """Drop a trailing '| Markets P.M. for November 30' style wrapper."""
     m = re.search(r"\s+\|\s+", text)
@@ -174,11 +187,16 @@ def clean_title(title: str, source_name: str = "") -> str:
         m = _PUB_TAIL.search(text)
         if m:
             raw_tail = m.group(1).strip()
-            tail = raw_tail.lower()
             # A known publisher, the feed's own name, or a ticker-formatted
             # company tail ("… - Tesla (NASDAQ:TSLA)") is publication furniture.
             # Tickers are upper-case, so test the raw tail, not the lowered one.
-            if tail in PUBLISHER_TAILS or (src and tail == src) or _TICKER.search(raw_tail):
+            # The comparison goes through _pub_key so "… - Barron's" matches
+            # the configured "barrons" without hard-coding the apostrophe.
+            if (
+                _pub_key(raw_tail) in _PUBLISHER_KEYS
+                or (src and _pub_key(raw_tail) == _pub_key(src))
+                or _TICKER.search(raw_tail)
+            ):
                 text = text[: m.start()].rstrip(" -\u2013\u2014|:,")
         if text == before:
             break

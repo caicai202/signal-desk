@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import text  # noqa: E402
 
+from src.config import Settings  # noqa: E402
 from src.pipeline.entities import (  # noqa: E402
     EntityExtractor,
     classify_kind,
@@ -201,6 +202,121 @@ class TestForeignKeyEnforcement(unittest.TestCase):
         self.assertEqual(e2.derived, 1, "confident discovery should promote a pending row")
         e3 = self.db.ensure_entity("Nuvacore", "nuvacore", "company", derived=2)
         self.assertEqual(e3.derived, 1, "a pending sighting must not demote a confident row")
+
+
+class TestDiscoveryRules(unittest.TestCase):
+    """The rules that removed the 30 pollution candidates without a blacklist.
+
+    Four of them are structural (entity decoding, contraction stems, publisher
+    tails, cross-sentence joins), one re-files category words as topics, and
+    the rest is vocabulary — because the audit showed that capitalisation
+    cannot separate "Now" from "Nuvacore".
+    """
+
+    # Every word below reached production as a company entity on 2026-12-01.
+    AUDIT_WORDS = [
+        "Administration", "Ball", "Complicating", "Democrats", "Dropped",
+        "Empire", "Founders", "Interest", "Irish", "Need", "Now", "Per",
+        "Probably", "Room", "Sheet", "Stealth", "Unclear", "Unicorns",
+        "Unpacking", "Winner",
+    ]
+
+    # Names that must survive every rule above.
+    PROTECTED = ["Nuvacore", "Megaspeed", "Coatue", "Arm", "Embo", "Nuix", "Starlink"]
+
+    def _mentions(self, text, source_name="", seed=()):
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            path = Path(tmp.name) / "t.db"
+            db = Database(path)
+            try:
+                if seed:
+                    with db.session() as s:
+                        for name in seed:
+                            s.add(Entity(key=name.lower(), slug=name.lower(),
+                                         name=name, kind="company", derived=1))
+                        s.commit()
+                settings = Settings(
+                    entities={}, db_path=path,
+                    out_dir=Path(tmp.name) / "out", site_url="https://sift.ccwu.cc",
+                )
+                return EntityExtractor(settings, db).extract(text, source_name)
+            finally:
+                db.engine.dispose()
+        finally:
+            tmp.cleanup()
+
+    def _names(self, text, source_name="", seed=()):
+        return [m.name for m in self._mentions(text, source_name, seed)]
+
+    def test_audit_words_are_blocked(self):
+        for word in self.AUDIT_WORDS:
+            with self.subTest(word=word):
+                self.assertTrue(is_generic_word(word))
+
+    def test_now_and_founders_regression(self):
+        # The two that had already accumulated a second mention in the archive.
+        self.assertNotIn("Now", self._names("Now that Jensen Huang has been reinstated"))
+        self.assertNotIn(
+            "Founders",
+            self._names("Satya Nadella Says Jensen Huang Is a Unique Talent, but Founders Are 'Not Gods'"),
+        )
+
+    def test_contraction_stem_is_not_a_name(self):
+        names = self._names("Startups Are Picking Names That Work Even If The Model Doesn't")
+        self.assertNotIn("Doesn", names)
+
+    def test_publisher_possessive_tail_is_stripped(self):
+        from src.pipeline.filter import clean_title
+
+        cleaned = clean_title(
+            "Broadcom Steals Spotlight From Nvidia as Morgan Stanley's Favorite - Barron's",
+            "Barron's",
+        )
+        self.assertNotIn("Barron", cleaned)
+        self.assertNotIn("Barron", self._names(cleaned, "Barron's"))
+
+    def test_brand_possessive_keeps_the_whole_name(self):
+        mentions = self._mentions("Denny's welcomes Jensen Huang back to the table")
+        names = [m.name for m in mentions]
+        self.assertIn("Denny's", names)
+        self.assertNotIn("Denny", names, "a possessive brand must not be truncated")
+        denny = next(m for m in mentions if m.name == "Denny's")
+        self.assertEqual(denny.derived, 2, "a possessive brand is a pending sighting")
+
+    def test_cross_sentence_join_is_impossible(self):
+        text = "OpenAI merges Chat and Work. OpenAI says the rollout starts now."
+        self.assertNotIn("Work OpenAI", self._names(text))
+
+    def test_decoded_ampersand_leaves_no_fragment(self):
+        it = item("https://www.cnbc.com/s-p", title="S&amp;P warns Nvidia credit rating")
+        names = self._names(f"{it.title} {it.summary}")
+        self.assertNotIn("S&amp", names)
+        self.assertIn("Nvidia", names)
+
+    def test_publisher_name_is_never_the_subject(self):
+        names = self._names("Gaja Capital leads Series B round in Ripik.ai", "FlipItMoney")
+        self.assertNotIn("FlipItMoney", names)
+        self.assertIn("Gaja Capital", names)
+
+    def test_stored_junk_does_not_reinforce_itself(self):
+        # The row exists (derived=1) and the new text uses the word in lower
+        # case: the known-entity path must now apply the same evidence test.
+        names = self._names(
+            "Now that Jensen Huang has been reinstated, Nvidia says now is the time",
+            seed=("Now",),
+        )
+        self.assertNotIn("Now", names)
+
+    def test_stored_real_name_still_matches(self):
+        for name, text in (
+            ("Nuvacore", "Nuvacore raises more than $200 million at a $2.2 billion valuation"),
+            ("Coatue", "A $200 million Series A led by Coatue"),
+            ("Megaspeed", "A Megaspeed executive denied the report"),
+            ("Arm", "backing from Arm for an AI chip startup"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, self._names(text, seed=(name,)))
 
 
 if __name__ == "__main__":
