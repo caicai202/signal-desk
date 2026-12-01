@@ -24,6 +24,7 @@ import json
 import re
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,6 +45,14 @@ JUNK_PATHS = [
     "/companies/no-such-company-xyz",
     "/events/0000000000000000",
 ]
+
+
+class _FailedResponse:
+    """Stand-in for a request that never completed (counted as a dead URL)."""
+    status_code = 0
+    headers: dict = {}
+    text = ""
+    content = b""
 
 
 class PageParser(HTMLParser):
@@ -198,6 +207,31 @@ class Crawler:
             self.cache[path] = self.client.get(self.base + path, follow_redirects=False)
         return self.cache[path]
 
+    def prefetch(self, paths) -> None:
+        """Fetch a batch concurrently; live requests cost 3-5s each.
+
+        Crawling a whole sitemap serially would take 20+ minutes, so warm the
+        cache in parallel first. httpx.Client is thread-safe; the cache is
+        written only by this method's main thread.
+        """
+        todo = sorted({p for p in paths if p not in self.cache})
+        if not todo:
+            return
+        lock = threading.Lock()
+
+        def fetch(path):
+            try:
+                return path, self.client.get(self.base + path, follow_redirects=False)
+            except Exception as exc:  # a network error is reported as a dead URL
+                print(f"  请求失败 {path}: {type(exc).__name__}", flush=True)
+                return path, _FailedResponse()
+
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            for path, response in pool.map(fetch, todo):
+                with lock:
+                    self.cache[path] = response
+        print(f"  预取 {len(todo)} 个 URL（16 并发）", flush=True)
+
     def check(self, name: str, problems: list[str], detail: str = "") -> None:
         self.results.append({"check": name, "ok": not problems,
                              "detail": detail, "problems": problems[:20],
@@ -223,6 +257,7 @@ class Crawler:
     def run(self) -> bool:
         locs = self.sitemap_locs()
         paths = self.paths(locs)
+        self.prefetch(paths + JUNK_PATHS + ["/topics/chips.html"])
         self.check("sitemap 可读", [] if locs else ["sitemap.xml 无 loc"],
                    f"{len(locs)} 条 URL")
 
@@ -256,6 +291,15 @@ class Crawler:
             if r.status_code == 200 and "html" in r.headers.get("content-type", ""):
                 page_html[p] = r.text
         parsed = {p: parse_page(html) for p, html in page_html.items()}
+
+        # Second wave: links, assets and canonicals discovered on those pages.
+        warm: set[str] = set()
+        for pp in parsed.values():
+            for href in pp.links + pp.assets + pp.resource_urls + pp.canonicals:
+                p = normalize(href, self.site_host)
+                if p is not None:
+                    warm.add(p)
+        self.prefetch(warm)
 
         # 1) internal links
         link_problems = []
@@ -398,14 +442,14 @@ def main() -> int:
         client = httpx.Client(timeout=25.0, trust_env=True,
                               headers={"User-Agent": "signal-desk-url-check/1.0"})
         out = None
-        print(f"模式：线上 {base}（canonical 主机 {urlparse(args.site_url).netloc}）")
+        print(f"模式：线上 {base}（canonical 主机 {urlparse(args.site_url).netloc}）", flush=True)
     else:
         out = args.out.resolve()
         if not (out / "sitemap.xml").exists():
             raise SystemExit(f"未找到构建产物：{out / 'sitemap.xml'}")
         server, base = start_local(out)
         client = httpx.Client(timeout=10.0, trust_env=False)
-        print(f"模式：本地 {base}（模拟 Cloudflare Pages pretty URL 路由）")
+        print(f"模式：本地 {base}（模拟 Cloudflare Pages pretty URL 路由）", flush=True)
 
     try:
         crawler = Crawler(client, base, args.site_url, out)
