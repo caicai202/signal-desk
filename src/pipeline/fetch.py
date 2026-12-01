@@ -99,6 +99,13 @@ def fetch_all(
                 item.url = real
                 item.id = make_id(real)
 
+    # Strip publisher/section furniture so every downstream stage — dedupe,
+    # entity matching, the LLM prompt and page titles — sees a clean headline.
+    from .filter import clean_title
+    for r in results:
+        for item in r.items:
+            item.title = clean_title(item.title, item.source_name)
+
     return FetchReport(results)
 
 

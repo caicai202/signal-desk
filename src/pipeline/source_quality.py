@@ -90,12 +90,30 @@ def _matches(domain: str, candidates: set[str]) -> bool:
     return False
 
 
+# Vendor newsrooms are mostly product marketing. They are legitimate primary
+# sources, but an Apple "(RED)" product launch is not an AI-business event —
+# only items that actually concern AI or compute belong in the archive.
+VENDOR_NEWSROOMS = {
+    "apple.com", "microsoft.com", "meta.com", "nvidia.com", "openai.com",
+    "anthropic.com", "google.com", "blog.google", "amazon.com",
+}
+
+AI_SIGNAL = re.compile(
+    r"\b(ai|a\.i\.|artificial intelligence|intelligence|machine learning|"
+    r"models?|llm|agents?|inference|training|"
+    r"chips?|gpu|gpus|semiconductors?|data cent(?:er|re)|"
+    r"copilot|gemini|claude|chatgpt|siri|neural|transformers?)\b",
+    re.I,
+)
+
+
 def is_credible(item: Item) -> bool:
     """True if the item should be kept.
 
-    Only Google News items are gated: those are aggregated from thousands of
-    unknown outlets. Direct-configured sources (TechCrunch, Crunchbase, MIT TR,
-    CNBC, HN) were hand-picked in sources.yaml and bypass this gate.
+    Direct-configured sources (TechCrunch, Crunchbase, MIT TR, CNBC, HN) were
+    hand-picked in sources.yaml and bypass the publisher allowlist — but vendor
+    newsrooms still need an AI/compute signal, otherwise consumer product
+    marketing floods the archive.
     """
     domain = _domain(item)
 
@@ -103,6 +121,10 @@ def is_credible(item: Item) -> bool:
     # event survives until a later run can decode and re-evaluate it.
     if domain in ("news.google.com", "google.com") and "/rss/articles/" in item.url:
         return True
+
+    # Vendor newsroom gate: require an AI/compute signal in title or summary.
+    if _matches(domain, VENDOR_NEWSROOMS):
+        return bool(AI_SIGNAL.search(f"{item.title} {item.summary}"))
 
     # Only gate items whose source_id is a Google News feed.
     if not item.source_id.startswith("gn_"):

@@ -110,6 +110,38 @@ class SiteGenerator:
             event_entity = list(s.scalars(select(EventEntity)).all())
             briefs = list(s.scalars(select(Brief)).all())
 
+        # Re-apply the editorial gate at render time. Anything ingested before
+        # the gate existed — an Apple consumer launch, a dating-advice column —
+        # would otherwise stay published forever. Rows stay in the database so
+        # the judgement can be revisited; they are simply not published.
+        from ..pipeline.filter import NOISE_SIGNALS, OFF_TOPIC, clean_title
+        from ..pipeline.source_quality import is_credible
+        from ..sources.base import Item as _RawItem
+
+        def _publishable(ev: Event) -> bool:
+            title = ev.title or ""
+            if NOISE_SIGNALS.search(f"{title} {ev.summary or ''}"):
+                return False
+            if OFF_TOPIC.search(title):
+                return False
+            try:
+                probe = _RawItem(
+                    source_id="archive", source_name=ev.source_name or "",
+                    title=title, url=ev.url or "", summary=ev.summary or "",
+                )
+            except Exception:
+                return True
+            return is_credible(probe)
+
+        events = [e for e in events if _publishable(e)]
+
+        # Archived rows still carry publisher furniture ("… - Apple",
+        # "… | Markets P.M. for November 30 - WSJ"). Clean at render time so the
+        # whole archive reads consistently without a database migration;
+        # detached objects, so nothing is written back.
+        for e in events:
+            e.title = clean_title(e.title or "", e.source_name or "")
+
         # Legacy junk entities (ordinary words, outlet names, places) still
         # exist as rows in older databases. Drop them once here so every
         # downstream view — trending, dossiers, tags, listings, sitemap — is

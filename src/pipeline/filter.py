@@ -42,7 +42,8 @@ OFF_TOPIC = re.compile(
     r"dividend|stock (forecast|picks?|market today)|"
     r"dating|secretly record|recipe|celebrity|horoscope|"
     r"weekend rundown|morning rundown|weekly roundup|newsletter|podcast|"
-    r"deal of the day|black friday)\b",
+    r"deal of the day|black friday|gift guide|holiday gift|product lineup|"
+    r"collection of products|world aids day|fight against aids)\b",
     re.I,
 )
 
@@ -108,3 +109,68 @@ def filter_items(items: list[Item], enabled: bool = True) -> tuple[list[Item], i
         if _score(item) >= 0 and is_credible(item)
     ]
     return kept, len(items) - len(kept)
+
+
+# ---------------------------------------------------------------------------
+# Headline hygiene
+# ---------------------------------------------------------------------------
+# Aggregated feeds arrive with publication furniture still attached:
+#   "… - Apple"                              (Google News publisher suffix)
+#   "… | Markets P.M. for November 30 - WSJ" (WSJ daily section wrapper)
+# Left in place it damages every page title, breaks entity matching and makes
+# the archive read like a scrape. Strip *known* suffixes only — an unknown
+# " - <words>" tail is usually part of the headline itself.
+
+PUBLISHER_TAILS = {
+    "apple", "wsj", "the wall street journal", "reuters", "bloomberg",
+    "bloomberg.com", "cnbc", "cnbc technology", "the guardian", "guardian",
+    "the times", "techcrunch", "techcrunch ai", "forbes", "fortune",
+    "axios", "the information", "the decoder", "nvidia", "openai",
+    "anthropic", "google", "microsoft", "meta", "amazon", "tesla",
+    "wired", "the verge", "ars technica", "mit technology review",
+    "financial times", "ft", "business insider", "the register",
+    "venturebeat", "engadget", "bbc", "cnn", "npr", "the economist",
+    "politico", "marketwatch", "barrons", "ap", "associated press",
+    "yahoo finance", "seeking alpha", "zdnet", "cnet", "the new york times",
+    "new york times", "the washington post", "washington post",
+    "the telegraph", "telegraph", "nikkei", "nikkei asia", "scmp",
+    "south china morning post", "the straits times", "crunchbase news",
+}
+
+_SECTION_PREFIX = re.compile(
+    r"(markets?\s+[ap]\.?\s?m\.?|markets?\s+wrap|markets?\s+live|"
+    r"live\s+updates?|what\s+to\s+know|morning\s+brief|evening\s+brief)",
+    re.I,
+)
+_PUB_TAIL = re.compile(r"\s+[-\u2013\u2014|]\s+([^-\u2013\u2014|]{2,40})\s*$")
+
+
+def _strip_section(text: str) -> str:
+    """Drop a trailing '| Markets P.M. for November 30' style wrapper."""
+    m = re.search(r"\s+\|\s+", text)
+    if m and _SECTION_PREFIX.match(text[m.end():]):
+        return text[: m.start()].strip()
+    return text
+
+
+def clean_title(title: str, source_name: str = "") -> str:
+    """Remove publisher and section furniture from a headline."""
+    original = (title or "").strip()
+    text = original
+    src = (source_name or "").strip().lower()
+
+    # The section wrapper sits before the publisher tail, and removing the
+    # publisher can expose another suffix, so alternate the two passes.
+    for _ in range(3):
+        before = text
+        text = _strip_section(text)
+        m = _PUB_TAIL.search(text)
+        if m:
+            tail = m.group(1).strip().lower()
+            if tail in PUBLISHER_TAILS or (src and tail == src):
+                text = text[: m.start()].rstrip(" -\u2013\u2014|:,")
+        if text == before:
+            break
+
+    text = _strip_section(text).strip()
+    return text or original
