@@ -1,0 +1,9 @@
+{% set pub = adsense.get('publisher_id','') %}
+{% set unit = adsense.get('slots',{}).get(placement) %}
+{% if adsense.get('enabled') and pub and '0000000000000000' not in pub and unit %}
+<div class="ad">
+<div class="ad-label">Advertisement</div>
+<ins class="adsbygoogle" style="display:block" data-ad-client="{{ pub }}" data-ad-slot="{{ unit }}" data-ad-format="auto" data-full-width-responsive="true"></ins>
+<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+</div>
+{% endif %}

@@ -5,11 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 <meta name="description" content="{% block description %}{{ site.description }}{% endblock %}">
-<link rel="canonical" href="{{ site_url }}{{ request_path|default('/') }}">
-<meta property="og:type" content="website">
+{% if show_canonical|default(true) %}<link rel="canonical" href="{{ site_url }}{{ request_path|default('/') }}">{% endif %}
+{% block robots %}{% endblock %}
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate" type="application/rss+xml" title="{{ site.name }} — Latest dispatches" href="{{ site_url }}/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="{{ site.name }} — Latest dispatches" href="{{ site_url }}/atom.xml">
+<meta property="og:type" content="{% block og_type %}website{% endblock %}">
 <meta property="og:site_name" content="{{ site.name }}">
+<meta property="og:url" content="{{ site_url }}{{ request_path|default('/') }}">
 <meta property="og:title" content="{% block og_title %}{{ site.name }}{% endblock %}">
-<meta property="og:description" content="{{ site.description }}">
+<meta property="og:description" content="{% block og_description %}{{ site.description }}{% endblock %}">
+{% block og_image %}{% endblock %}
+<meta name="twitter:card" content="{% block twitter_card %}summary{% endblock %}">
+<meta name="twitter:title" content="{% block twitter_title %}{{ site.name }} — {{ site.tagline }}{% endblock %}">
+<meta name="twitter:description" content="{% block twitter_description %}{{ site.description }}{% endblock %}">
+{% block twitter_image %}{% endblock %}
+{% if adsense.get('enabled') and adsense.get('publisher_id') and '0000000000000000' not in adsense.get('publisher_id','') %}
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense.get('publisher_id') }}" crossorigin="anonymous"></script>
+{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
@@ -143,7 +156,9 @@ h3{font-size:18px;line-height:1.32;margin:0 0 5px}
 .stats .big{font-family:'Newsreader',serif;font-size:25px;font-weight:600;line-height:1.1;color:var(--ink)}
 .stats .lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
 
-.ad{background:#f7f5f0;border:1px dashed #d5d1c8;border-radius:3px;min-height:80px;display:flex;align-items:center;justify-content:center;color:#a9a49a;font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin:20px 0}
+.ad{margin:22px 0;min-height:90px;overflow:hidden}
+.ad .ad-label{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;text-align:center}
+.ad ins{display:block;width:100%}
 footer{border-top:1px solid var(--ink);padding:24px 0;color:var(--muted);font-size:11.5px;margin-top:32px}
 footer a{color:var(--ink2)}
 
@@ -184,14 +199,21 @@ footer a{color:var(--ink2)}
 <div class="searchbox"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="siteSearch" type="search" placeholder="Search archive" aria-label="Search"></div>
 </div></header>
 <main><div class="wrap">{% block content %}{% endblock %}</div></main>
-<footer><div class="wrap">{{ site.name }} — {{ site.tagline }} · <a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/contact/">Contact</a> · <a href="/sitemap.xml">Sitemap</a> · Independent research, updated daily.</div></footer>
+<footer><div class="wrap">{{ site.name }} — {{ site.tagline }} · <a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/contact/">Contact</a> · <a href="/feed.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a> · Independent research, updated daily.</div></footer>
 <script>
 (function(){
   var input=document.getElementById('siteSearch');
   if(input){input.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&input.value.trim()){
-      sessionStorage.setItem('sd_query',input.value.trim());
-      location.href='/search.html';
+      e.preventDefault();
+      if(location.pathname==='/'||location.pathname==='/index.html'){
+        input.dispatchEvent(new Event('input'));
+        var f=document.getElementById('feed');
+        if(f)f.scrollIntoView({behavior:'smooth',block:'start'});
+      }else{
+        sessionStorage.setItem('sd_query',input.value.trim());
+        location.href='/';
+      }
     }
   });}
 })();

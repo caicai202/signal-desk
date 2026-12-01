@@ -2,6 +2,11 @@
 {% block title %}{{ site.name }} — {{ site.tagline }}{% endblock %}
 {% block description %}{{ site.description }}{% endblock %}
 {% block og_title %}{{ site.name }} — {{ site.tagline }}{% endblock %}
+{% block og_description %}{{ site.description }}{% endblock %}
+{% block twitter_title %}{{ site.name }} — {{ site.tagline }}{% endblock %}
+{% block og_image %}{% if featured and featured.image_path %}<meta property="og:image" content="{{ site_url }}{{ featured.image_path }}">{% endif %}{% endblock %}
+{% block twitter_image %}{% if featured and featured.image_path %}<meta name="twitter:image" content="{{ site_url }}{{ featured.image_path }}">{% endif %}{% endblock %}
+{% block twitter_card %}{% if featured and featured.image_path %}summary_large_image{% else %}summary{% endif %}{% endblock %}
 {% block content %}
 
 <div class="masthead">
@@ -28,13 +33,10 @@
 
 <div class="subscribe">
 <div>
-<h3>The daily brief, by email.</h3>
-<p>What moved, why it matters, and what we're watching. One message each morning.</p>
+<h3>Follow the wire.</h3>
+<p>Every dispatch in your feed reader. No account, no inbox clutter.</p>
 </div>
-<form onsubmit="event.preventDefault();this.innerHTML='<span style=&quot;padding:9px 0;color:#2f6b4f&quot;>You\'re on the list.</span>';">
-<input type="email" placeholder="you@company.com" required aria-label="Email address">
-<button type="submit">Subscribe</button>
-</form>
+<a class="btn" href="/feed.xml" style="margin-left:auto">Subscribe via RSS →</a>
 </div>
 
 <div class="section-head" style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">
@@ -61,6 +63,7 @@
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
 </div>
 </article>
+{% if loop.index == 6 %}{% set placement = 'in_feed' %}{% include "_ad.html" %}{% endif %}
 {% endif %}
 {% endfor %}
 <p id="noResults" style="display:none;color:var(--muted);padding:24px 0">Nothing matches that.</p>
@@ -87,7 +90,7 @@
 <div style="margin-top:10px"><a href="/companies/" style="font-size:11px;color:var(--link);font-weight:600">All companies →</a></div>
 </div>
 
-{% if adsense.enabled %}<div class="ad">Advertisement</div>{% endif %}
+{% set placement = 'sidebar' %}{% include "_ad.html" %}
 <div class="side-block">
 <div class="kicker-plain" style="margin-bottom:6px">About this site</div>
 <p style="font-size:11.5px;color:var(--ink2);margin:0;line-height:1.6">A running record of the AI business — deals, launches, people and policy. Each story is filed under the companies and topics behind it.</p>

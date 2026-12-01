@@ -15,14 +15,17 @@ navigation:
   - {label: Companies, path: /companies/}
   - {label: Topics, path: /topics/}
 
-# AdSense: replace with real IDs before applying. Slots are only rendered when set.
+# AdSense. After approval, set publisher_id to your real ca-pub-… ID and
+# enabled: true — Auto ads then load site-wide from the head script.
+# The optional slots pin specific ad units to fixed positions; leave them at 0
+# until you have created matching units in the AdSense console.
 adsense:
   publisher_id: ca-pub-0000000000000000
   enabled: false
   slots:
-    after_article: 1234567890
-    sidebar: 2345678901
-    in_feed: 3456789012
+    after_article: 0
+    sidebar: 0
+    in_feed: 0
 
 # Entity gazetteer: known companies / people / topics to link events to.
 # Extraction also discovers unknown entities automatically.

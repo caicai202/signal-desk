@@ -387,6 +387,13 @@ class SiteGenerator:
         for slug, page in STATIC_PAGES.items():
             self._write(f"{slug}/index.html", "page.html", {**base_ctx, "page": page})
 
+        # Syndication, icon, and a real 404. Cloudflare Pages serves a root
+        # 404.html for unmatched paths; without it every typo returned the
+        # homepage with HTTP 200 and Google saw infinite duplicate content.
+        (self.out / "favicon.svg").write_text(FAVICON_SVG, encoding="utf-8")
+        self._write("404.html", "404.html", {**base_ctx, "show_canonical": False})
+        _write_feeds(self.out, self.settings.site_url, events, self.settings.site)
+
         # Sitemap & robots
         urls = ["/", "/trending/", "/briefs/"] + [p["path"] for p in STATIC_PAGES.values()]
         urls += [f"/events/{e.id}.html" for e in events]
@@ -500,3 +507,97 @@ def _brief_jsonld(brief, ent: Entity, settings: Settings) -> str:
         "mainEntityOfPage": f"{settings.site_url.rstrip('/')}/briefs/{ent.slug}.html",
     }
     return json.dumps(data, ensure_ascii=False)
+
+
+# A wire of dispatches plus one signal dot — matches the newspaper masthead.
+FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="11" fill="#14181e"/>
+<path d="M14 18h36M14 29h36M14 40h20" fill="none" stroke="#fffefa" stroke-width="5" stroke-linecap="round"/>
+<circle cx="47" cy="44" r="7" fill="#a8371c"/>
+</svg>
+"""
+
+
+def _write_feeds(out_dir: Path, site_url: str, events: list, site: dict) -> None:
+    """RSS 2.0 and Atom 1.0 feeds: absolute links, stable GUIDs, valid dates."""
+    from datetime import timezone
+    from email.utils import format_datetime
+    from xml.sax.saxutils import escape, quoteattr
+
+    root = site_url.rstrip("/")
+    name = site.get("name", "Signal Desk")
+    tagline = site.get("tagline", "")
+    desc = re.sub(r"\s+", " ", site.get("description", "")).strip()
+    title = f"{name} — {tagline}" if tagline else name
+    lang = site.get("language", "en-US")
+    items = [e for e in events if e.published][:60]
+    last = items[0].published if items else datetime.utcnow()
+
+    def rfc822(dt):
+        d = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+        return format_datetime(d)
+
+    def iso(dt):
+        d = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+        return d.isoformat().replace("+00:00", "Z")
+
+    def cdata(text):
+        return "<![CDATA[" + (text or "").replace("]]>", "]]]]><![CDATA[>") + "]]>"
+
+    rss = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+        "<channel>",
+        f"<title>{escape(title)}</title>",
+        f"<link>{escape(root + '/')}</link>",
+        f"<description>{escape(desc)}</description>",
+        f"<language>{escape(lang)}</language>",
+        f"<lastBuildDate>{rfc822(last)}</lastBuildDate>",
+        f'<atom:link href={quoteattr(root + "/feed.xml")} rel="self" type="application/rss+xml"/>',
+    ]
+    for e in items:
+        link = f"{root}/events/{e.id}.html"
+        note = e.editor_note or e.so_what or e.summary or ""
+        html = f"<p>{note}</p>"
+        if e.image_path:
+            html += f'<p><img src="{root}{e.image_path}" alt=""></p>'
+        html += f'<p>Filed by {e.source_name}. <a href="{link}">Full dispatch</a>.</p>'
+        rss += [
+            "<item>",
+            f"<title>{escape(e.title)}</title>",
+            f"<link>{escape(link)}</link>",
+            f'<guid isPermaLink="true">{escape(link)}</guid>',
+            f"<pubDate>{rfc822(e.published)}</pubDate>",
+            f"<category>{escape(e.category or '')}</category>",
+            f'<source url={quoteattr(e.url or root)}>{escape(e.source_name or "")}</source>',
+            f"<description>{cdata(html)}</description>",
+            "</item>",
+        ]
+    rss += ["</channel>", "</rss>"]
+    (out_dir / "feed.xml").write_text("\n".join(rss), encoding="utf-8")
+
+    atom = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<feed xmlns="http://www.w3.org/2005/Atom">',
+        f"<title>{escape(title)}</title>",
+        f"<subtitle>{escape(desc)}</subtitle>",
+        f'<link href={quoteattr(root + "/")}/>',
+        f'<link rel="self" href={quoteattr(root + "/atom.xml")}/>',
+        f"<id>{escape(root + '/')}</id>",
+        f"<updated>{iso(last)}</updated>",
+        f"<author><name>{escape(name)}</name></author>",
+    ]
+    for e in items:
+        link = f"{root}/events/{e.id}.html"
+        note = e.editor_note or e.so_what or e.summary or ""
+        atom += [
+            "<entry>",
+            f"<title>{escape(e.title)}</title>",
+            f'<link href={quoteattr(link)}/>',
+            f"<id>{escape(link)}</id>",
+            f"<updated>{iso(e.published)}</updated>",
+            f'<summary type="html">{escape(note)}</summary>',
+            "</entry>",
+        ]
+    atom += ["</feed>"]
+    (out_dir / "atom.xml").write_text("\n".join(atom), encoding="utf-8")

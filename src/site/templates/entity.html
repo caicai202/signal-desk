@@ -71,7 +71,7 @@
 </div>
 {% endif %}
 
-{% if adsense.enabled %}<div class="ad">Advertisement</div>{% endif %}
+{% set placement = 'sidebar' %}{% include "_ad.html" %}
 </div>
 </aside>
 </div>

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Page not found — {{ site.name }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block og_title %}Page not found{% endblock %}
+{% block content %}
+<div class="article">
+<div class="kicker">404 &nbsp;·&nbsp; Not in the archive</div>
+<h1 class="article-title">That page isn't here.</h1>
+<p class="lede">The link may be old, or the dispatch may have been folded into a company dossier. The archive is rebuilt every day, so URLs do occasionally change.</p>
+<p style="margin:26px 0"><a class="btn" href="/">Back to the latest dispatches →</a></p>
+<div class="rule"></div>
+<h2 style="font-size:21px">Or start from one of these</h2>
+<p style="font-size:14px;line-height:2">
+<a href="/companies/" style="color:var(--link)">Companies</a> ·
+<a href="/topics/" style="color:var(--link)">Topics</a> ·
+<a href="/trending/" style="color:var(--link)">Trends</a> ·
+<a href="/briefs/" style="color:var(--link)">Analysis</a> ·
+<a href="/feed.xml" style="color:var(--link)">RSS feed</a>
+</p>
+</div>
+{% endblock %}

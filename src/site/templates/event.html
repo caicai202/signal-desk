@@ -2,6 +2,13 @@
 {% block title %}{{ event.title }} — {{ site.name }}{% endblock %}
 {% block description %}{{ event.editor_note or event.so_what or event.summary }}{% endblock %}
 {% block og_title %}{{ event.title }}{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_description %}{{ event.editor_note or event.so_what or event.summary }}{% endblock %}
+{% block twitter_description %}{{ event.editor_note or event.so_what or event.summary }}{% endblock %}
+{% block twitter_title %}{{ event.title }}{% endblock %}
+{% block og_image %}{% if event.image_path %}<meta property="og:image" content="{{ site_url }}{{ event.image_path }}">{% endif %}{% endblock %}
+{% block twitter_image %}{% if event.image_path %}<meta name="twitter:image" content="{{ site_url }}{{ event.image_path }}">{% endif %}{% endblock %}
+{% block twitter_card %}{% if event.image_path %}summary_large_image{% else %}summary{% endif %}{% endblock %}
 {% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
 {% block content %}
 <div class="article">
@@ -27,7 +34,7 @@
 
 <p style="margin:22px 0;font-size:12.5px"><a href="{{ event.url }}" rel="nofollow noopener" target="_blank" style="color:var(--link);font-weight:600">Read the original report →</a></p>
 
-{% if adsense.enabled and adsense.slots.after_article %}<div class="ad">Advertisement</div>{% endif %}
+{% set placement = 'after_article' %}{% include "_ad.html" %}
 
 {% if entities %}
 <div class="rule"></div>
