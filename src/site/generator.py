@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -155,9 +156,21 @@ class SiteGenerator:
             for group in self.settings.entities.values()
             for name in group
         }
+        # How many *publishable* events actually back each entity. A pending
+        # (derived=2) entity needs two or more before it earns a page.
+        link_counts: Counter[int] = Counter()
+        live_event_ids = {e.id for e in events}
+        for link in event_entity:
+            if link.event_id in live_event_ids:
+                link_counts[link.entity_id] += 1
         entities = [
             e for e in entities
-            if e.key in curated_keys or is_publishable_entity(e.name, True)
+            if e.key in curated_keys
+            or is_publishable_entity(
+                e.name,
+                int(e.derived) if e.derived is not None else 1,
+                link_counts.get(e.id, 0),
+            )
         ]
 
         # index event -> entity names
@@ -174,7 +187,6 @@ class SiteGenerator:
             entities_by_event.setdefault(ev.id, []).append(ent)
 
         # ---- Derived data for retention features ----
-        from collections import Counter
         from datetime import datetime, timedelta, timezone
 
         now = datetime.now(timezone.utc)

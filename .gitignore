@@ -17,6 +17,9 @@ data/images/
 # Local snapshots — a database must never enter the repository
 database_backups/
 
+# Scratch output from the production-DB verification run
+out_prod/
+
 # Generated site (rebuilt by CI)
 out/*
 !out/.gitkeep

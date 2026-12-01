@@ -25,7 +25,8 @@ class Entity(Base):
     name = Column(String(120), nullable=False)
     kind = Column(String(20), nullable=False, default="company")  # company|person|topic
     description = Column(Text, default="")
-    derived = Column(Integer, default=0)  # 1 = auto-discovered
+    # 0 = curated gazetteer, 1 = confident auto-discovery, 2 = pending review
+    derived = Column(Integer, default=0)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
@@ -76,13 +77,37 @@ class Database:
             connect_args={"check_same_thread": False},
         )
         self.SessionLocal = sessionmaker(bind=self.engine, expire_on_commit=False)
-        Base.metadata.create_all(self.engine)
-        # enable foreign keys on SQLite
+
+        # Foreign keys must be ON for every connection the app ever uses.
+        # The listener has to be registered BEFORE create_all(): create_all
+        # checks a connection out of the pool, and that connection is returned
+        # to the pool and reused by later sessions. Registering afterwards left
+        # that first connection with PRAGMA foreign_keys = 0, so ON DELETE
+        # CASCADE silently did nothing on the connection most sessions got.
         @event.listens_for(self.engine, "connect")
         def _fk_on(dbapi_conn, _):
             cur = dbapi_conn.cursor()
             cur.execute("PRAGMA foreign_keys=ON")
             cur.close()
+
+        Base.metadata.create_all(self.engine)
+        self.assert_foreign_keys()
+
+    def assert_foreign_keys(self) -> None:
+        """Fail loudly if the connection we actually got has FK off.
+
+        A silent 0 here would let a delete orphan hundreds of
+        event_entities rows, which is exactly the kind of damage that is hard
+        to notice and harder to undo.
+        """
+        with self.engine.connect() as conn:
+            state = conn.exec_driver_sql("PRAGMA foreign_keys").scalar()
+        if state != 1:
+            raise RuntimeError(
+                "SQLite foreign key enforcement is OFF on this connection "
+                f"(PRAGMA foreign_keys={state!r}). ON DELETE CASCADE would not "
+                "run; refusing to continue."
+            )
 
     def session(self) -> Session:
         return self.SessionLocal()
@@ -129,6 +154,11 @@ class Database:
                 except IntegrityError:
                     s.rollback()
                     entity = s.scalar(select(Entity).where(Entity.key == key))
+            elif derived and (entity.derived or 0) > derived:
+                # A pending row (2) that is later recognised with a confident
+                # shape (1) is promoted, never demoted: curated stays curated.
+                entity.derived = derived
+                s.commit()
             return entity
 
     def link(self, event_id: str, entity_ids: list[int]) -> None:
