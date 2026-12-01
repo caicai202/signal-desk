@@ -1,0 +1,81 @@
+name: Export production database
+
+# Temporary, read-only export of the live event database so it can be audited
+# offline. Restores the existing daily-build cache, checks integrity, uploads
+# the file as a 1-day artifact. It never writes the database back, never
+# creates a cache entry, and never touches Cloudflare.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Restore-only. The path list and prefix must match daily.yml exactly:
+      # actions/cache derives its version hash from the path list, so a
+      # different list would silently miss the archive and produce an empty
+      # database.
+      - name: Restore production database
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/signals.db
+            data/images
+          key: signal-desk-export-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            signal-desk-v3-db-${{ runner.os }}-
+
+      - name: Verify database
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = Path("data/signals.db")
+
+          if not db.is_file() or db.stat().st_size == 0:
+              raise SystemExit("ERROR: Production database not found")
+
+          uri = db.resolve().as_uri() + "?mode=ro"
+          conn = sqlite3.connect(uri, uri=True)
+
+          try:
+              result = conn.execute("PRAGMA integrity_check").fetchone()[0]
+
+              print("Database size:", db.stat().st_size, "bytes")
+              print("Integrity check:", result)
+
+              if result != "ok":
+                  raise SystemExit("ERROR: Database integrity check failed")
+
+              for table in ("events", "entities", "event_entities", "briefs"):
+                  n = conn.execute(f"select count(*) from {table}").fetchone()[0]
+                  print(f"  {table}: {n}")
+
+              latest = conn.execute("select max(published) from events").fetchone()[0]
+              print("  latest event:", latest)
+
+              srcs = conn.execute(
+                  "select source_name, count(*) n from events "
+                  "group by source_name order by n desc"
+              ).fetchall()
+              print("  sources:", ", ".join(f"{s or '?'}={n}" for s, n in srcs))
+          finally:
+              conn.close()
+          PY
+
+      - name: Upload production database
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-desk-production-db-${{ github.run_id }}
+          path: data/signals.db
+          retention-days: 1
+          if-no-files-found: error
