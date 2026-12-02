@@ -1,0 +1,20 @@
+[
+  {
+    "key": "rival",
+    "slug": "rival",
+    "name": "Rival",
+    "kind": "company",
+    "derived": 2,
+    "event_ids": ["409f6d2d0cfa4be3"],
+    "reason": "Forbes 原文主体：AI agent swarm startup Rival exits stealth with $10M。标题与导语均以独立裸名称出现，原库因提取缺口缺失（方案 B 批准）"
+  },
+  {
+    "key": "decagon",
+    "slug": "decagon",
+    "name": "Decagon",
+    "kind": "company",
+    "derived": 2,
+    "event_ids": ["aac89439ead87040"],
+    "reason": "The Information 原文主体：AI customer support startup Decagon 测试 60 亿美元估值。标题与导语均以独立裸名称出现（方案 B 批准）"
+  }
+]

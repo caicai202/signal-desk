@@ -375,6 +375,22 @@ class EntityExtractor:
             )
 
     @staticmethod
+    def _bare_form_occurs(token: str, text: str) -> bool:
+        """True if `token` appears on its own, not as the possessive "token's".
+
+        "Rival, a startup… Rival's challenge" uses the name both bare and as a
+        possessive. Writing the possessive as a separate entity produces a row
+        keyed `rival's` with slug `rivals` — and, when the possessive comes
+        first in the text, it swallows the bare mention entirely. A brand that
+        is *only* ever written possessively ("Denny’s welcomes…") has no bare
+        form, so the apostrophe there is part of the name and must be kept.
+        """
+        pattern = (
+            r"(?<![A-Za-z])" + re.escape(token) + r"(?![A-Za-z])(?![’']s\b)"
+        )
+        return bool(re.search(pattern, text))
+
+    @staticmethod
     def _also_lowercase(token: str, text: str) -> bool:
         """True if `token` also occurs in the text without its capital.
 
@@ -445,9 +461,11 @@ class EntityExtractor:
                 continue
 
             # An apostrophe straight after the token means the match stopped
-            # inside a longer word. Two different cases, two different fates:
+            # inside a longer word. Three different cases, three fates:
             #   "Doesn't"  -> the stem of a contraction: not a name at all
-            #   "Denny's"  -> a real brand in the possessive: keep it whole,
+            #   "Rival's"  -> a possessive of a name the text also uses bare:
+            #                 keep the bare form (see _bare_form_occurs)
+            #   "Denny's"  -> a brand written only possessively: keep it whole,
             #                 but hold it back until a second outlet mentions it
             possessive = False
             apos = re.match(r"['\u2019]([a-z]{1,2})\b", text[match.end():])
@@ -456,8 +474,11 @@ class EntityExtractor:
                 if suffix == "t" and name.lower() in CONTRACTION_STEMS:
                     continue
                 if suffix == "s":
-                    possessive = True
-                    name = raw + apos.group(0)
+                    if self._bare_form_occurs(name, text):
+                        name = raw
+                    else:
+                        possessive = True
+                        name = raw + apos.group(0)
             # Must look like an org: single proper noun or ends with a known suffix
             looks_like_org = (
                 len(parts) == 1 and len(name) >= 3 and not name.isupper()

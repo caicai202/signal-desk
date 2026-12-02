@@ -12,7 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.pipeline.entities import is_publishable_entity  # noqa: E402
 from src.storage.cleanup import (  # noqa: E402
+    NewEntity,
     Plan,
     Reclassify,
     apply_plan,
@@ -232,6 +234,73 @@ class TestApply(CleanupTestCase):
         expected_counts(self.conn, plan)
         self.assertEqual(self.counts(), before)
         self.assertFalse(self.conn.in_transaction)
+
+
+class TestNewEntityAdditions(CleanupTestCase):
+    """Stage 5 adds the missing subject inside the deletion transaction.
+
+    "Rival" and "Decagon" were in headlines but not in the database. Creating
+    them in a second write would leave the archive briefly without either the
+    junk row or its replacement, so additions are part of the same Plan — and
+    part of the same undo.
+    """
+
+    def _plan(self, key="rival", slug="rival", name="Rival"):
+        return Plan(additions=[
+            NewEntity(
+                key=key, slug=slug, name=name, kind="company", derived=2,
+                event_ids=["e3"], reason="原文主体缺失，方案 B 补充",
+            )
+        ])
+
+    def test_additions_alone_make_the_plan_non_empty(self):
+        self.assertFalse(self._plan().empty)
+        self.assertEqual(len(self._plan().as_dict()["additions"]), 1)
+
+    def test_entity_and_link_are_created_with_the_agreed_grade(self):
+        plan = self._plan()
+        before = self.counts()
+        expected = expected_counts(self.conn, plan)
+        after = apply_plan(self.conn, plan)
+        self.assertEqual(after, expected)
+        self.assertEqual(after["entities"], before["entities"] + 1)
+        self.assertEqual(after["links"], before["links"] + 1)
+        row = self.conn.execute(
+            "select slug, name, kind, derived from entities where key='rival'"
+        ).fetchone()
+        self.assertEqual(row, ("rival", "Rival", "company", 2))
+        linked = self.conn.execute(
+            "select event_id from event_entities where entity_id = "
+            "(select id from entities where key='rival')"
+        ).fetchall()
+        self.assertEqual(linked, [("e3",)])
+
+    def test_one_event_does_not_publish_the_new_entity(self):
+        apply_plan(self.conn, self._plan())
+        self.assertFalse(is_publishable_entity("Rival", 2, 1))
+        self.assertTrue(is_publishable_entity("Rival", 2, 2))
+
+    def test_undo_removes_the_added_entity_and_its_link(self):
+        before = self.counts()
+        undo_path = self.dir / "add_undo.json"
+        apply_plan(self.conn, self._plan(), undo_path=undo_path)
+        restore_undo(self.conn, json.loads(undo_path.read_text(encoding="utf-8")))
+        self.assertEqual(self.counts(), before)
+        self.assertEqual(
+            self.conn.execute("select count(*) from entities where key='rival'").fetchone()[0], 0
+        )
+
+    def test_duplicate_key_aborts_without_writing(self):
+        before = self.counts()
+        with self.assertRaises(RuntimeError):
+            apply_plan(self.conn, self._plan(key="nvidia", slug="newslug", name="Nvidia"))
+        self.assertEqual(self.counts(), before)
+
+    def test_duplicate_slug_aborts_without_writing(self):
+        before = self.counts()
+        with self.assertRaises(RuntimeError):
+            apply_plan(self.conn, self._plan(key="newkey", slug="nvidia", name="Rival"))
+        self.assertEqual(self.counts(), before)
 
 
 class TestProductAndHoldAreSeparateFromDeletion(unittest.TestCase):

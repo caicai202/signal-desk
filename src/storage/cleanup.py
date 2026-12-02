@@ -177,7 +177,29 @@ class TextRepair:
 
 
 @dataclass
+class NewEntity:
+    """A missing real subject that the plan adds and links to its events.
+
+    Stage 5 needs this in the same transaction as the deletions: creating
+    "Rival" in a second write would leave a window where the archive has the
+    deleted junk and not the replacement. `event_ids` are the events the
+    entity is the subject of; the link insert is `insert or ignore`, so an
+    already-correct link is not duplicated.
+    """
+
+    key: str
+    slug: str
+    name: str
+    kind: str
+    derived: int
+    event_ids: list[str]
+    reason: str
+    description: str = ""
+
+
+@dataclass
 class Plan:
+    additions: list[NewEntity] = field(default_factory=list)
     merges: list[MergeEntity] = field(default_factory=list)
     reclassify: list[Reclassify] = field(default_factory=list)
     held: list[HeldEntity] = field(default_factory=list)
@@ -189,12 +211,13 @@ class Plan:
     @property
     def empty(self) -> bool:
         return not (
-            self.merges or self.reclassify or self.drops
+            self.additions or self.merges or self.reclassify or self.drops
             or self.event_merges or self.repairs
         )
 
     def as_dict(self) -> dict:
         return {
+            "additions": [a.__dict__ for a in self.additions],
             "merges": [m.__dict__ for m in self.merges],
             "reclassify": [r.__dict__ for r in self.reclassify],
             "held": [h.__dict__ for h in self.held],
@@ -456,6 +479,13 @@ def render_plan(plan: Plan) -> str:
     lines.append("清理计划（dry-run，尚未写入）")
     lines.append("=" * 70)
 
+    lines.append(f"\nA0. 新增缺失主体：{len(plan.additions)} 个（不发布，仅建立关联）")
+    for a in plan.additions:
+        lines.append(
+            f"  {a.name:12s} key={a.key} slug={a.slug} kind={a.kind} "
+            f"derived={a.derived} 关联事件={','.join(a.event_ids)}  {a.reason}"
+        )
+
     lines.append(f"\nA. 概念合并：{len(plan.merges)} 项")
     for m in plan.merges:
         lines.append(
@@ -556,7 +586,34 @@ def _undo_snapshot(conn: sqlite3.Connection, plan: Plan) -> dict:
 
 
 def _execute_plan(conn: sqlite3.Connection, plan: Plan) -> None:
-    """Run every statement of the plan. Caller owns the transaction."""
+    """Run every statement of the plan. Caller owns the transaction.
+
+    Statement order is the execution order agreed for stage 5: additions
+    first (the replacement subject must exist before anything is deleted),
+    then B kind corrections, then D deletions, then F text repairs. A/C/E have
+    no statements by construction — C is a report, not a write.
+    """
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    for a in plan.additions:
+        # Uniqueness is re-checked here, not only when the plan was built: the
+        # plan may be an hour old and another run may have created the row.
+        clash = conn.execute(
+            "select key, slug from entities where key = ? or slug = ?", (a.key, a.slug)
+        ).fetchall()
+        if clash:
+            raise RuntimeError(f"新增实体与现有行冲突：{a.key}/{a.slug} -> {clash[:3]}")
+        cur = conn.execute(
+            """insert into entities
+               (key, slug, name, kind, description, derived, created_at)
+               values (?, ?, ?, ?, ?, ?, ?)""",
+            (a.key, a.slug, a.name, a.kind, a.description, a.derived, now),
+        )
+        for event_id in a.event_ids:
+            conn.execute(
+                "insert or ignore into event_entities (event_id, entity_id) values (?, ?)",
+                (event_id, cur.lastrowid),
+            )
+
     for m in plan.merges:
         conn.execute(
             """insert or ignore into event_entities (event_id, entity_id)
@@ -650,6 +707,7 @@ def apply_plan(
     before = _counts(conn)
     expected = expected_counts(conn, plan)
     last_link_id = conn.execute("select coalesce(max(id), 0) from event_entities").fetchone()[0]
+    last_entity_id = conn.execute("select coalesce(max(id), 0) from entities").fetchone()[0]
 
     existing_briefs = _briefs(conn)
     undo = {
@@ -683,6 +741,11 @@ def apply_plan(
         # links the plan created: every row above the pre-apply high-water mark
         undo["created_link_ids"] = [row[0] for row in conn.execute(
             "select id from event_entities where id > ?", (last_link_id,)
+        ).fetchall()]
+        # same high-water trick for entities the plan added, so an undo can
+        # remove them instead of leaving two orphan rows behind
+        undo["created_entity_ids"] = [row[0] for row in conn.execute(
+            "select id from entities where id > ?", (last_entity_id,)
         ).fetchall()]
         conn.commit()
     except Exception:
@@ -720,6 +783,14 @@ def restore_undo(conn: sqlite3.Connection, undo: dict) -> None:
             conn.execute(
                 "delete from event_entities where id in (%s)" % ",".join("?" * len(created)),
                 created,
+            )
+        # rows the plan added go away first, so their links (and any id they
+        # occupy) are gone before the snapshot puts the old rows back
+        added = undo.get("created_entity_ids") or []
+        if added:
+            conn.execute(
+                "delete from entities where id in (%s)" % ",".join("?" * len(added)),
+                added,
             )
         for table in ("entities", "events", "event_entities", "briefs"):
             for row in undo["rows"].get(table, []):

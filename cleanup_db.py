@@ -2,17 +2,25 @@
 
     .venv/Scripts/python.exe cleanup_db.py database_backups/production_x.db
     .venv/Scripts/python.exe cleanup_db.py database_backups/production_x.db --apply
+    .venv/Scripts/python.exe cleanup_db.py db.db --apply --additions additions.json
 
 Default mode only reads: it prints what would change and touches nothing.
 `--apply` first makes a byte-verified backup next to the file (and writes an
 undo JSON), then commits the plan in a single transaction. It aborts if the
 post-state fails foreign-key or integrity checks, or if the row counts differ
 from the plan's prediction.
+
+`--additions` takes a JSON list of missing subjects to create inside the same
+transaction as the deletions, so the archive never has a moment where the junk
+entity is gone and its real replacement does not exist yet. Each entry needs
+key, slug, name, kind, derived, event_ids and reason; the uniqueness of key and
+slug is re-checked inside the transaction.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import sys
 from datetime import datetime
@@ -21,7 +29,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src.config import Settings  # noqa: E402
-from src.storage.cleanup import apply_plan, build_plan, render_plan  # noqa: E402
+from src.storage.cleanup import NewEntity, apply_plan, build_plan, render_plan  # noqa: E402
+
+
+def load_additions(path: Path) -> list[NewEntity]:
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    additions = []
+    for row in rows:
+        missing = {"key", "slug", "name", "kind", "event_ids"} - set(row)
+        if missing:
+            raise SystemExit(f"新增实体缺少字段 {sorted(missing)}：{row}")
+        additions.append(
+            NewEntity(
+                key=row["key"], slug=row["slug"], name=row["name"], kind=row["kind"],
+                derived=int(row.get("derived", 2)), event_ids=list(row["event_ids"]),
+                reason=row.get("reason", ""), description=row.get("description", ""),
+            )
+        )
+    return additions
 
 
 def backup(db_path: Path, backup_dir: Path) -> Path:
@@ -41,6 +66,10 @@ def main() -> int:
     ap.add_argument("--apply", action="store_true", help="write the plan to the database")
     ap.add_argument("--backup-dir", type=Path, default=Path("database_backups"))
     ap.add_argument("--json", type=Path, default=None, help="also dump the plan as JSON")
+    ap.add_argument(
+        "--additions", type=Path, default=None,
+        help="JSON list of missing subjects to create in the same transaction",
+    )
     args = ap.parse_args()
 
     db_path = args.db.resolve()
@@ -63,6 +92,8 @@ def main() -> int:
         for name in group
     }
     plan = build_plan(conn, curated_keys=curated_keys)
+    if args.additions:
+        plan.additions = load_additions(args.additions)
     print(render_plan(plan))
     print()
     print(f"库：{db_path}")

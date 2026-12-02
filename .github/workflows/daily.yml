@@ -14,6 +14,11 @@ on:
         required: false
         type: boolean
         default: false
+      stage5_additions:
+        description: 'ONE-TIME stage-5 transaction: create Rival/Decagon inside the archive-cleanup transaction'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,14 +88,47 @@ jobs:
       # only removes meaningless entity rows and collapses duplicate stories;
       # events are never dropped. Idempotent — a clean archive yields an empty
       # plan and the script writes nothing.
+      #
+      # stage5_additions is a ONE-TIME switch. cleanup_db.py's --apply is a
+      # single BEGIN IMMEDIATE transaction, so adding the two missing subjects
+      # in the same call as the deletions means the archive never exists in a
+      # state where the junk rows are gone but their replacements are not.
+      # The default (and every scheduled run) takes the original branch below
+      # with an unchanged command line; only an explicit dispatch with this
+      # input set to true changes anything.
       - name: Reconcile archive with publish gates
+        env:
+          STAGE5_ADDITIONS: ${{ inputs.stage5_additions }}
         run: |
           if [ ! -f data/signals.db ]; then
             echo "no archive yet — nothing to reconcile"
             exit 0
           fi
-          python cleanup_db.py data/signals.db --apply --backup-dir "$RUNNER_TEMP/cleanup" \
-            || echo "::warning::cleanup aborted (rolled back); building from the archive as-is"
+          if [ "$STAGE5_ADDITIONS" = "true" ]; then
+            # A one-off migration must be loud: if the transaction aborts, do
+            # NOT continue the build and save the untouched archive as the new
+            # cache, or the run would look completed when nothing migrated.
+            python cleanup_db.py data/signals.db --apply --backup-dir "$RUNNER_TEMP/cleanup" \
+              --additions .github/stage5_additions.json
+          else
+            python cleanup_db.py data/signals.db --apply --backup-dir "$RUNNER_TEMP/cleanup" \
+              || echo "::warning::cleanup aborted (rolled back); building from the archive as-is"
+          fi
+
+      # The pre-clean backup and the undo JSON are written under RUNNER_TEMP,
+      # which is destroyed with the runner. For the one-time transaction they
+      # are the only rollback path, so keep them as an artifact for 30 days
+      # (the read-only export workflow keeps its snapshot for only 1 day).
+      - name: Archive stage-5 recovery files (backup + undo)
+        if: ${{ inputs.stage5_additions }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage5-recovery-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/cleanup/*_preclean_*.db
+            ${{ runner.temp }}/cleanup/*_undo_*.json
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Run pipeline (fetch -> rewrite -> images -> briefs -> site)
         run: python scripts/build.py --briefs
