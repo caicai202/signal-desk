@@ -32,6 +32,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # One definition of the snapshot key. The restore step requests it; the save
+    # step falls back to it on a purge run, where restore never ran and so there
+    # is no cache-primary-key output to inherit. Previously the save condition
+    # keyed off that output being non-empty, which meant a purge run's freshly
+    # rebuilt archive was silently never verified and never saved — the purge
+    # discarded the archive for one run only, and the next scheduled run
+    # restored the very cache it was meant to get rid of.
+    env:
+      DB_CACHE_KEY: signal-desk-v3-db-${{ runner.os }}-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,16 +58,25 @@ jobs:
       # Persist the event database across runs — the archive is the asset.
       # Date-stamped key + restore-keys lets each run save a fresh snapshot
       # while still restoring the most recent previous one.
+      #
+      # Restore and save are deliberately two steps. The single `actions/cache`
+      # step saves in a post-phase gated by `post-if: success()`, so a failed
+      # deploy skips the save entirely and the archive dies with the runner —
+      # which is exactly what happened on run 46794757406. The `save-always`
+      # input does not help: the action declares it deprecated ("does not work
+      # as intended") because the post-phase gate still applies. The documented
+      # remedy is a separate save step with an always() condition, below.
       - name: Restore database cache
+        id: db-cache
         if: ${{ inputs.purge != true }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             data/signals.db
             data/images
           # v3: the v2 snapshots carry legacy low-quality events and junk
           # entities. A new prefix guarantees a clean archive on the next run.
-          key: signal-desk-v3-db-${{ runner.os }}-${{ github.run_id }}
+          key: ${{ env.DB_CACHE_KEY }}
           restore-keys: |
             signal-desk-v3-db-${{ runner.os }}-
 
@@ -131,6 +149,7 @@ jobs:
           if-no-files-found: error
 
       - name: Run pipeline (fetch -> rewrite -> images -> briefs -> site)
+        id: build
         run: python scripts/build.py --briefs
 
       - name: Verify output
@@ -169,3 +188,59 @@ jobs:
           CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           SITE_URL: ${{ secrets.SITE_URL }}
         run: python scripts/purge_cache.py
+
+      # Caching is only worth doing if the file can stand on its own. A run
+      # killed mid-commit leaves the pages needed to undo that transaction in
+      # signals.db-journal — a path the cache does not carry — so a .db copied
+      # in that state could never be repaired downstream. Opening the archive
+      # is the repair: SQLite sees the hot journal and rolls the partial
+      # transaction back. The checks after it reject a genuinely damaged file.
+      # The save step below keys off this step's outcome, so a failed check
+      # skips the save instead of overwriting the last good snapshot.
+      #
+      # This gate is deliberately the only one that decides whether an archive
+      # is cacheable, and it must cover both cache paths. A scheduled run was
+      # carried in by the restore step, so the restore's output identifies it.
+      # A purge run never restores — its output is empty — so it is admitted
+      # explicitly; otherwise a clean rebuild would pass through neither the
+      # check nor the save, and "purge" would only ever blank the archive for
+      # the current run.
+      - name: Verify archive before caching
+        id: db-verify
+        if: >-
+          always() && !cancelled()
+          && (steps.db-cache.outputs.cache-primary-key != '' || inputs.purge == true)
+        run: python scripts/verify_archive.py data/signals.db
+
+      # Save the archive last, so a cache-service hiccup can never block a
+      # deploy that has already succeeded — and, via always(), so a failed
+      # deploy can never throw away a run that already finished its work.
+      #   always()      -> runs after a failed step (the Deploy 503 case)
+      #   !cancelled()  -> a superseded run (concurrency cancel-in-progress)
+      #                    must not persist a half-processed archive
+      #   db-verify     -> only an archive that passed the check above; this is
+      #                    the single gate for both paths, so the save no longer
+      #                    asks whether a restore ran
+      #   hashFiles     -> nothing to save when the archive does not exist. The
+      #                    check above treats "no file yet" as OK (there is
+      #                    nothing to reject), so without this a purge run whose
+      #                    pipeline died early would reach save with no path to
+      #                    upload and fail the job after a green deploy
+      #   build         -> a purge starts from an empty database, so a partial
+      #                    rebuild is not a smaller archive, it is a data-loss
+      #                    event: a near-empty snapshot would be the newest key
+      #                    and every later run would restore it. A purged
+      #                    archive is only kept when the pipeline that rebuilt
+      #                    it finished. Scheduled runs are unaffected.
+      - name: Save database cache
+        if: >-
+          always() && !cancelled()
+          && steps.db-verify.outcome == 'success'
+          && hashFiles('data/signals.db') != ''
+          && (inputs.purge != true || steps.build.outcome == 'success')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/signals.db
+            data/images
+          key: ${{ steps.db-cache.outputs.cache-primary-key || env.DB_CACHE_KEY }}

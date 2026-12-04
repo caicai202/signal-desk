@@ -212,7 +212,7 @@ python cleanup_db.py data/signals.db --apply
 `.github/workflows/daily.yml` 已配好：每天 06:30 UTC（北京时间 14:30）在 GitHub 的无代理 runner 上跑完整流水线，再发布到 Cloudflare Pages。**本地代理会 502 的 7 个 Google News 定向源，在 GitHub runner 上正常。**
 
 关键点：
-- **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。
+- **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。restore 与 save 拆成两步（`cache/restore` + `cache/save`），保存前先跑 `scripts/verify_archive.py` 校验归档，部署失败也照常保存；`purge`（空库重建）同样走校验并在 pipeline 跑完后保存新快照，否则下一次又会把旧缓存恢复回来。
 - **先跑门禁测试**：`python -m unittest discover -s tests`（67 项），实体词表、来源白名单、外键级联、清理计划、URL 规范化、清缓存降级任何一处回归都会在部署前失败。
 - **构建前对账**：`cleanup_db.py --apply` 幂等执行，干净库不写任何东西；失败只告警不阻断，渲染期门禁仍然兜底。
 - **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
