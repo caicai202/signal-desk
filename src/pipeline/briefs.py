@@ -17,6 +17,7 @@ import httpx
 from sqlalchemy import select
 
 from ..config import Settings
+from .entities import is_publishable_entity
 from ..storage import Brief, Database, Entity, Event, EventEntity
 
 SYSTEM = (
@@ -171,6 +172,20 @@ def companion_for(event_ids: set, accepted: list[tuple[str, set, str]]) -> tuple
                 best = (overlap, key, title)
     return (best[1], best[2]) if best else None
 
+
+def needs_rebuild(brief) -> bool:
+    """True for a stored brief that would fail today's gates.
+
+    Dossiers written before the quality gates existed sit in the archive with
+    567-850 words and a meta opener; the "enough new events" rule would leave
+    them in place for weeks, on the most-linked pages of the site. Rebuild them
+    once, on the same floor the generator itself enforces.
+    """
+    body = getattr(brief, "body", "") or ""
+    if word_count(body) < MIN_WORDS:
+        return True
+    return strip_meta_framing(body) != body
+
 # Names that are real entities but too vague to anchor a deep dive, or are
 # news outlets mentioned as the reporter rather than the subject of events.
 STOP_ENTITY_NAMES = {
@@ -262,6 +277,16 @@ class BriefGenerator:
                 return False
             if key in BLOCKLIST or key in STOP_ENTITY_NAMES:
                 return False
+            # Spend no LLM call on an entity that will not get a page: the hold
+            # queue and the generic-word gate decide publication, and a dossier
+            # written for a held entity is a page the site never serves.
+            if not is_publishable_entity(
+                ent.name,
+                int(ent.derived or 1),
+                len(evs),
+                curated=int(ent.derived or 1) == 0,
+            ):
+                return False
             if ent.kind in ("company", "person"):
                 return True
             # Topics: real subjects only, never a category noun.
@@ -286,9 +311,11 @@ class BriefGenerator:
                 result[ent.key] = f"duplicate of {duplicate_of}"
                 continue
             old = existing.get(ent.key)
-            # Skip if fresh enough and not enough new events since last brief.
+            # Skip only when the page is both recent enough and still passing
+            # today's gates; a stale thin dossier gets rebuilt here.
             if not force and old and old.event_count:
-                if len(evs) - old.event_count < REGEN_THRESHOLD:
+                if (len(evs) - old.event_count < REGEN_THRESHOLD
+                        and not needs_rebuild(old)):
                     result[ent.key] = "current"
                     accepted.append((ent.key, ids, old.title or ent.name))
                     continue

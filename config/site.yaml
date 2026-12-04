@@ -134,3 +134,49 @@ entity_rules:
     muse: "AI agent name; product vs codename not confirmed"
     quick: "AWS feature name ('dubbed Quick'); not a standalone product"
     instinct: "Agent vendor named alongside OpenAI/Meta/Google; evidence insufficient"
+
+    # ---- Review queue, 2026-12-04: extraction artifacts found by auditing the
+    # 173-page build. Each of these was a rendered stub page with one event and
+    # no dossier. Lift an entry (delete the line) the moment a real story makes
+    # the name worth owning.
+
+    # Headline verbs and ordinary nouns the extractor promoted to "company".
+    run: "Ordinary verb ('run') capitalised by a headline, not a company"
+    mind: "Ordinary noun in 'mind-bending'; no company by this name"
+    world: "Ordinary noun; 'world' in headlines, not an entity"
+    name: "Ordinary noun; extraction artifact from 'name a price'"
+    sure: "Ordinary word from 'sure to'; not a company"
+    want: "Ordinary verb; extraction artifact"
+    taking: "Participle from 'taking on Nvidia'; not a company"
+    download: "Ordinary verb from 'download the report'; not a company"
+    beware: "Ordinary word from a headline warning; not a company"
+    whatever: "Ordinary pronoun from a quotation; not a company"
+    robots: "Category word, not a company; covered by the robotics topic"
+    futures: "'Futures' as in derivatives; not a company"
+    shaped: "Participle from 'shaped by'; not a company"
+    recently: "Adverb; extraction artifact"
+    during: "Preposition; extraction artifact"
+    terrible: "Adjective from a quotation; not a company"
+    employees: "Collective noun; not a company"
+    bias: "Abstract noun; not a company"
+    art: "Ordinary noun; 'state of the art', not an entity"
+    earth: "Ordinary noun; not a company"
+    cities: "Collective noun; not a company"
+    smartest: "Superlative from a quotation; not a company"
+    our: "Possessive pronoun; extraction artifact"
+    bridge: "Ordinary noun; not a company"
+    telecom: "Sector word; not a company"
+    lallian: "Token fragment; not a name"
+    ags: "Acronym fragment from a table; not a company"
+    alexander: "First name left over from a person mention; no surname, no entity"
+
+    # Sentence-boundary and possessive artifacts.
+    barron's: "Possessive of the magazine's name; page would be a duplicate of barron"
+    huang’s: "Possessive of Jensen Huang, split off as its own entity"
+    "davidson.": "Trailing period captured in the token; artifact"
+
+    # Country, region and product names flattened into the wrong kind.
+    america: "Country name; not a company profile"
+    christmas: "Calendar word from a retail story; not a company"
+    chinese: "Nationality adjective from 'China's'; not an entity"
+    "chatgpt plus openai": "Two product names concatenated by the extractor"

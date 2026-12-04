@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import unittest
 
+from types import SimpleNamespace
+
 from src.pipeline.briefs import (
-    DUPLICATE_OVERLAP, companion_for, is_duplicate_angle, jaccard,
-    strip_meta_framing, word_count,
+    DUPLICATE_OVERLAP, MIN_WORDS, companion_for, is_duplicate_angle, jaccard,
+    needs_rebuild, strip_meta_framing, word_count,
 )
 
 
@@ -118,6 +120,29 @@ class TestCompanionHint(unittest.TestCase):
         accepted = [("a", {"1", "2", "3", "4"}, "far"), ("b", {"1", "2", "3", "4", "5"}, "near")]
         picked = companion_for({"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}, accepted)
         self.assertEqual(picked[0], "b")
+
+
+class TestNeedsRebuild(unittest.TestCase):
+    """Pre-gate dossiers must not survive just because few events arrived."""
+
+    def _brief(self, body):
+        return SimpleNamespace(body=body)
+
+    def test_long_clean_body_is_kept(self):
+        body = " ".join(["chip"] * (MIN_WORDS + 50))
+        self.assertFalse(needs_rebuild(self._brief(body)))
+
+    def test_short_body_is_rebuilt(self):
+        body = " ".join(["chip"] * (MIN_WORDS - 10))
+        self.assertTrue(needs_rebuild(self._brief(body)))
+
+    def test_meta_opener_is_rebuilt_even_when_long(self):
+        body = ("The most important thing to understand about Nvidia is that demand "
+                "is not the issue. " + " ".join(["chip"] * (MIN_WORDS + 50)))
+        self.assertTrue(needs_rebuild(self._brief(body)))
+
+    def test_empty_body_is_rebuilt(self):
+        self.assertTrue(needs_rebuild(self._brief("")))
 
 
 if __name__ == "__main__":

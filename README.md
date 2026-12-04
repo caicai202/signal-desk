@@ -289,5 +289,30 @@ python verify_urls.py --out <dir> --site-url https://sift.ccwu.cc   # 7 项检�
 
 `cleanup_db.py` 会自己备份到 `database_backups/`，并以 `signals_undo_*.json` 记录可回滚的数据改动。
 
+### 批量生产（2026-12-04 第二轮）
+
+补内容时发现两件比"写不够"更要紧的事，都改在代码里而不是靠人工挑：
+
+1. **旧稿会赖着不走。** `REGEN_THRESHOLD` 只数新事件，一篇 567 词的旧 dossier 只要该实体没新增 3 条事件就永远不会重写，而它恰恰在导航最显眼的位置。新增 `needs_rebuild()`：现存 brief 低于 `MIN_WORDS` 或首段带元叙述，本轮就重建，不管事件差多少。
+2. **垃圾实体也在烧 LLM。** brief 候选只按事件数筛，不看这个实体最终会不会有页面，于是 `run`（Baseten 融资新闻里的动词）拿到一篇 1193 词的 dossier。候选构造现在先过 `is_publishable_entity()`，与页面渲染用同一道门。
+
+同一轮把审计出来的 35 个抽取垃圾（`run` / `mind` / `barron's` / `chinese` / `america` …）写进 `entity_rules.hold`，每条带原因，随时可单独放行。
+
+实数（本地库，00:00 起跑完整流水线）：
+
+| 指标 | 值 |
+|---|---|
+| 事件 | 124 条（`--no-publish` 补采 59 条，改写 124/124） |
+| 过发布门禁 | 120 条，4 条无判断留在 draft |
+| deep dive | 14 篇，938 / 1230 / 1427 词（min / 中位 / max），元叙述 0 处 |
+| 站点 | 170 页，sitemap 166 条，verify_urls 7 项全过 |
+
+```bash
+python scripts/build.py --no-publish --no-images   # 只补采，不花 LLM
+python scripts/build.py --briefs --no-images       # 改写 + 门禁 + 深页 + 出站
+python -m unittest discover -s tests               # 206 项
+python verify_urls.py --out out --site-url https://sift.ccwu.cc
+```
+
 **还没做、需要人工决策的**：真实 AdSense publisher ID 与广告位、newsletter 服务商（Buttondown / beehiiv / MailerLite）的表单 action、EEA/UK 流量的同意管理平台（Google 认证 CMP，AdSense 对欧洲流量强制要求）。这三项都无法用代码替代。
 
