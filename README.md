@@ -264,14 +264,30 @@ python cleanup_db.py data/signals.db --apply
 
 briefs 生成同时扩容：门槛 4→3 条事件、每轮上限 8→12 篇、篇幅 800–1200→1100–1500 词，并要求开头是可证伪的判断（带数字）、结尾给出可核查的观察信号；topic 也能锚定 deep dive（`chips`、`AI regulation`），但"funding"这类纯类别词被排除。
 
-验证（本地库 65 事件 / 7 briefs）：
+### 内容质量门禁（改完实测后补的）
+
+第一版改造把页面结构做对了，但拿真实库跑 deep dive 时，三篇稿件暴露了三个问题，于是生成器加了四道门禁（都在 `src/pipeline/briefs.py`）：
+
+| 门禁 | 拦的问题 | 行为 |
+|---|---|---|
+| `strip_meta_framing` | 模型爱用 "The most important thing to understand is that…" 开头，读者点进来先读一句自我说明 | 只处理首段、只剥一层，剥完首字母大写，段落结构保留 |
+| `word_count` + `EXPAND_HINT` | 首稿 877 词就交 | 低于 900 词要求二次扩写（扩分析、不许加形容词、不许引入 EVENTS 之外的事实）；仍不足则回报 `key:short`，不静默发布 |
+| `jaccard` + `is_duplicate_angle` | 证据集重叠 ≥0.7 的两篇，本质是一篇发了两次 | 事件量大的先接受，重复者记 `duplicate of <key>` 并跳过 |
+| `companion_for` + `DIFFERENTIATE_HINT` | 0.3–0.7 的部分重叠：证据不同、论点相同（公司与其 CEO 最典型） | 不删页，但给后写的那篇喂一句"这一篇必须只对本人成立、用对方没用的那批事件" |
+
+第四道是实测逼出来的：nvidia 与 jensen huang 的证据集 Jaccard 只有 0.6x，硬阈值拦不住，两篇却都在讲"治理风险"。加约束后，同一批事件产出了两个不同论点——公司篇写"三重压力同时到期"，人物篇写"他拒绝安排继任，是主动把自己做成单点故障"。
+
+实测（本地库，`MAX_ENTITIES=3`，force 重跑）：nvidia 1193 词 / jensen huang 1245 词 / musk 1108 词，元叙述 0 处，三篇论点互不重复。
+
+验证（本地库 65 事件）：
 
 ```bash
-python -m unittest discover -s tests        # 185 项全绿（新增 31 项 tests/test_monetization.py）
-python verify_urls.py --out <dir> --site-url https://sift.ccwu.cc   # 7 项检查，仅剩 1 项既有问题
+python -m unittest discover -s tests        # 202 项全绿（test_monetization 31 项 + test_brief_quality 17 项）
+python cleanup_db.py data/signals.db --apply # 既有库 122 实体 → 78，修掉 Musk 被当成公司
+python verify_urls.py --out <dir> --site-url https://sift.ccwu.cc   # 7 项检查全部通过（97 页 / 93 条 sitemap）
 ```
 
-唯一未通过项是本地库里 `Musk` 仍被当成公司（`/companies/musk` 返回 200），属既有数据问题：`cleanup_db.py` 的 dry-run 已把它列在 kind 修正队列（company → person），CI 每日跑 `--apply` 后会消失，不是本次改动引入。
+`cleanup_db.py` 会自己备份到 `database_backups/`，并以 `signals_undo_*.json` 记录可回滚的数据改动。
 
 **还没做、需要人工决策的**：真实 AdSense publisher ID 与广告位、newsletter 服务商（Buttondown / beehiiv / MailerLite）的表单 action、EEA/UK 流量的同意管理平台（Google 认证 CMP，AdSense 对欧洲流量强制要求）。这三项都无法用代码替代。
 
