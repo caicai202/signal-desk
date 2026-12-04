@@ -60,6 +60,11 @@ Rules:
 - Write like an analyst with a position, not a press release. No marketing
   language, no filler, no "remains a key signal" / "highlights the importance".
 - No bullet lists — flowing paragraphs under headings.
+- Write every date as prose: "December 3, 2026". Never 2026-12-03, 12/03, or
+  a bare month name; the archive's ISO stamps are for machines, not readers.
+- Refer to the subject by name each time a sentence changes subject. Never
+  open a paragraph with "It", "Its", "They" or "The company" — the reader
+  arrived mid-thought and has no antecedent to attach it to.
 - The title must be the judgment itself, under 90 characters, not a label
   like "Nvidia: an overview". Example: "Nvidia's risk has moved from demand
   to Washington — and to one person."
@@ -108,7 +113,7 @@ If the archive genuinely supports only one argument, open by naming the
 mechanism the companion leaves out, rather than repeating its conclusion.
 """
 
-MIN_EVENTS = 3          # only brief entities with enough substance
+MIN_EVENTS = 5          # evidence floor: a dossier needs five dispatches to stand
 REGEN_THRESHOLD = 3     # regenerate after this many new events
 MAX_ENTITIES = 12       # cap per run to control cost
 MIN_WORDS = 900         # below this the page cannot carry an argument
@@ -162,6 +167,27 @@ def jaccard(a: set, b: set) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
+
+
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July",
+           "August", "September", "October", "November", "December")
+_ISO_DATE = re.compile(r"\b(20\d{2})-(\d{2})-(\d{2})\b")
+
+
+def normalize_dates(body: str) -> str:
+    """Rewrite ISO dates as prose dates.
+
+    The model alternates between "December 3, 2026" and "2026-12-03" inside the
+    same paragraph, which reads as machine output. One form, applied in code,
+    so it cannot drift back.
+    """
+    def swap(m: re.Match) -> str:
+        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if not 1 <= month <= 12 or not 1 <= day <= 31:
+            return m.group(0)
+        return f"{_MONTHS[month - 1]} {day}, {year}"
+
+    return _ISO_DATE.sub(swap, body or "")
 
 
 def is_duplicate_angle(event_ids: set, accepted: list[tuple[str, set, str]]) -> str | None:
@@ -408,6 +434,8 @@ class BriefGenerator:
                     body = strip_meta_framing(reheaded["body"])
                 if count_headings(body) < MIN_HEADINGS:
                     result[f"{ent.key}:flat"] = str(count_headings(body))
+
+            body = normalize_dates(body)
 
             with self.db.session() as s:
                 brief = s.get(Brief, ent.key)

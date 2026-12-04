@@ -22,6 +22,7 @@ class Settings:
     adsense: dict = field(default_factory=dict)
     monetization: dict = field(default_factory=dict)
     publishing: dict = field(default_factory=dict)
+    dossiers: dict = field(default_factory=dict)
     llm_provider: str = "none"
     llm_api_key: str = ""
     llm_base_url: str = ""
@@ -50,6 +51,7 @@ class Settings:
             adsense=adsense,
             monetization=site_cfg.get("monetization", {}),
             publishing=site_cfg.get("publishing", {}),
+            dossiers=site_cfg.get("dossiers", {}),
             llm_provider=os.getenv("LLM_PROVIDER", "none").lower(),
             llm_api_key=os.getenv("LLM_API_KEY", ""),
             llm_base_url=os.getenv("LLM_BASE_URL", ""),

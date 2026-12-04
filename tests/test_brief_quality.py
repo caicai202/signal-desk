@@ -17,8 +17,9 @@ import unittest
 from types import SimpleNamespace
 
 from src.pipeline.briefs import (
-    DUPLICATE_OVERLAP, MIN_WORDS, companion_for, count_headings, is_duplicate_angle,
-    jaccard, looks_like_heading, needs_rebuild, strip_meta_framing, word_count,
+    DUPLICATE_OVERLAP, MIN_EVENTS, MIN_WORDS, companion_for, count_headings,
+    is_duplicate_angle, jaccard, looks_like_heading, needs_rebuild,
+    normalize_dates, strip_meta_framing, word_count,
 )
 
 
@@ -181,6 +182,26 @@ class TestHeadings(unittest.TestCase):
     def test_flat_body_has_no_headings(self):
         body = "\n\n".join(["This is a full sentence of prose."] * 6)
         self.assertEqual(count_headings(body), 0)
+
+
+class TestNormalizeDates(unittest.TestCase):
+    """One date form in the prose, enforced in code rather than by the model."""
+
+    def test_iso_becomes_prose(self):
+        self.assertEqual(
+            normalize_dates("On 2026-12-03 it shipped Ergo."),
+            "On December 3, 2026 it shipped Ergo.",
+        )
+
+    def test_prose_dates_are_left_alone(self):
+        text = "On December 3, 2026 it shipped Ergo."
+        self.assertEqual(normalize_dates(text), text)
+
+    def test_impossible_month_is_untouched(self):
+        self.assertEqual(normalize_dates("ref 2026-19-03"), "ref 2026-19-03")
+
+    def test_no_double_space_or_stray_zero(self):
+        self.assertEqual(normalize_dates("2026-01-09"), "January 9, 2026")
 
 
 if __name__ == "__main__":

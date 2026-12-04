@@ -130,7 +130,7 @@ class UrlSiteTestCase(unittest.TestCase):
                       summary="Chip export policy", so_what="Exports are the constraint.",
                       source_name="Reuters", category="tech", published=now,
                       status="published")
-                for i in (1, 2, 3)
+                for i in (1, 2, 3, 4, 5)
             ]
             s.add_all(evs)
             s.flush()
@@ -139,7 +139,7 @@ class UrlSiteTestCase(unittest.TestCase):
                     s.add(EventEntity(event_id=ev.id, entity_id=ent.id))
             s.add(Brief(entity_key="nvidia", title="Nvidia deep dive",
                         body="A heading\n\nA paragraph of original analysis.",
-                        event_count=3, generated_at=now, model="test"))
+                        event_count=5, generated_at=now, model="test"))
             s.commit()
         SiteGenerator(self.settings, db).generate()
         self.pages = sorted(self.out.rglob("*.html"))

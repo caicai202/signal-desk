@@ -91,6 +91,7 @@ STATIC_PAGES = {
             ]},
             {"heading": "How the analysis is written", "paragraphs": [
                 "Analysis pages are drafted by a language model from the tracked events, then checked by an editor: facts are traced back to the listed dispatches, numbers recalculated, and claims that cannot be supported are cut. The model is given only our own event list, never the open web, so it cannot import a number we did not record.",
+                "A dossier is only written once an entity carries at least five dispatches. Below that line the argument would be a guess dressed as a trend, so the page is held until the archive catches up — the company page stays live in the meantime.",
                 "We say this plainly because the alternative — passing model output off as reporting — is what makes readers distrust a site. Signal Desk does not do original reporting. Where a claim is an inference rather than a recorded fact, the text says so.",
             ]},
             {"heading": "Numbers on the data pages", "paragraphs": [
@@ -552,12 +553,19 @@ class SiteGenerator:
         key_to_entity = {e.key: e for e in entities}
         from ..pipeline.entities import BLOCKLIST
         from ..pipeline.briefs import STOP_ENTITY_NAMES
+        # A dossier publishes while its entity is publishable. Where the evidence
+        # is too thin to stand behind a 1,300-word argument, `dossiers.hold` in
+        # site.yaml withholds the deep dive only — the company page stays up.
+        dossier_hold = {
+            k.lower() for k in ((self.settings.dossiers or {}).get("hold") or {})
+        }
         brief_entities = [
             (b, key_to_entity[b.entity_key])
             for b in briefs
             if b.entity_key in key_to_entity and b.body
             and b.entity_key.lower() not in BLOCKLIST
             and b.entity_key.lower() not in STOP_ENTITY_NAMES
+            and b.entity_key.lower() not in dossier_hold
         ]
         brief_entities.sort(key=lambda x: x[0].generated_at or datetime.min, reverse=True)
         analysis = [
@@ -722,7 +730,11 @@ class SiteGenerator:
                 "entity": ent,
                 "events": events_by_entity.get(ent.id, []),
                 "stats": entity_stats[ent.id],
-                "has_brief": any(b.entity_key == ent.key for b in briefs if b.body),
+                "has_brief": any(
+                    b.entity_key == ent.key and (b.body or "").strip()
+                    and b.entity_key.lower() not in dossier_hold
+                    for b in briefs
+                ),
                 "jsonld": _entity_jsonld(ent, self.settings),
             })
 
