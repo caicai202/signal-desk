@@ -244,3 +244,75 @@ python cleanup_db.py data/signals.db --apply
 清库后用 tier1 配置重跑：4/12 源成功、70 条采集 → 65 条 LLM 重写发布、56 张原图、98 个页面（断链 0）。失败的 7 个 Google News 源和 VentureBeat 429 都是本地代理/限流问题，GitHub Actions 上会恢复。
 
 之前的记录（2026-11-27）：20 源中 11 成功、240 条事件、57 秒。
+
+## 变现改造：从资讯流改成判断型数据库（2026-12-04）
+
+问题不是"能不能挂 AdSense"，而是页面本身值不值得挂。改之前的状态：90 个事件页每页 370–400 词、全是同一条新闻的改写，真正有判断的只有 10 篇 briefs（占 8%）。AdSense 评审对这类页面的定性是 thin / low-value，而这套定性一旦落到站级，损伤的是整站排名，不只是广告被拒。
+
+改造遵循一条原则：**事件流是原料，分析页和数据页才是产品。** 具体落地：
+
+| 层 | 改动 | 位置 |
+|---|---|---|
+| 信息架构 | 导航首项改为 Analysis；首页首屏是 deep dive（判断句标题 + verdict 首段），事件 lead 降为 "The lead dispatch" | `config/site.yaml`、`index.html` |
+| 发布门禁 | `publishing.require_judgment`：离线兜底引擎产出的条目只有类别套话，一律不发布，留在 draft 队列 | `run.py`、`rewrite.py` |
+| 页面权重 | 锅炉话事件页输出 `noindex,follow`，且不进 sitemap；sitemap 优先级分层（首页 1.0 / briefs 0.9 / data 0.8 / 实体 0.6 / 事件 0.4） | `generator.py`、`sitemap.xml` |
+| 数据资产 | 新增 `/data/`、`/data/funding/`（月度融资额与笔数、最大轮次）、`/data/coverage/`（公司 30 天 vs 前 30 天报道频次） | `generator.py` + 三个新模板 |
+| E-E-A-T | 新增 `/methodology/`：来源、剔除规则、AI 使用披露、数字口径、更正、独立性与赞助披露 | `STATIC_PAGES` |
+| 广告就绪 | 真实 publisher ID 时自动生成 `ads.txt`；占位 ID 时**不**生成（假的授权文件比没有更糟） | `ads_txt_line()` |
+| 第二变现腿 | `monetization.newsletter` / `monetization.sponsor`：配了表单 action 就渲染真实订阅框，没配就回退到 RSS；brief 页带赞助位 | `_newsletter.html`、`brief.html` |
+| 内链 | 每条事件页指向其所属实体的 deep dive（"The bigger picture"），把事件页的权重导向分析页 | `event.html`、`deep_slug` |
+
+briefs 生成同时扩容：门槛 4→3 条事件、每轮上限 8→12 篇、篇幅 800–1200→1100–1500 词，并要求开头是可证伪的判断（带数字）、结尾给出可核查的观察信号；topic 也能锚定 deep dive（`chips`、`AI regulation`），但"funding"这类纯类别词被排除。
+
+### 内容质量门禁（改完实测后补的）
+
+第一版改造把页面结构做对了，但拿真实库跑 deep dive 时，三篇稿件暴露了三个问题，于是生成器加了四道门禁（都在 `src/pipeline/briefs.py`）：
+
+| 门禁 | 拦的问题 | 行为 |
+|---|---|---|
+| `strip_meta_framing` | 模型爱用 "The most important thing to understand is that…" 开头，读者点进来先读一句自我说明 | 只处理首段、只剥一层，剥完首字母大写，段落结构保留 |
+| `word_count` + `EXPAND_HINT` | 首稿 877 词就交 | 低于 900 词要求二次扩写（扩分析、不许加形容词、不许引入 EVENTS 之外的事实）；仍不足则回报 `key:short`，不静默发布 |
+| `jaccard` + `is_duplicate_angle` | 证据集重叠 ≥0.7 的两篇，本质是一篇发了两次 | 事件量大的先接受，重复者记 `duplicate of <key>` 并跳过 |
+| `companion_for` + `DIFFERENTIATE_HINT` | 0.3–0.7 的部分重叠：证据不同、论点相同（公司与其 CEO 最典型） | 不删页，但给后写的那篇喂一句"这一篇必须只对本人成立、用对方没用的那批事件" |
+
+第四道是实测逼出来的：nvidia 与 jensen huang 的证据集 Jaccard 只有 0.6x，硬阈值拦不住，两篇却都在讲"治理风险"。加约束后，同一批事件产出了两个不同论点——公司篇写"三重压力同时到期"，人物篇写"他拒绝安排继任，是主动把自己做成单点故障"。
+
+实测（本地库，`MAX_ENTITIES=3`，force 重跑）：nvidia 1193 词 / jensen huang 1245 词 / musk 1108 词，元叙述 0 处，三篇论点互不重复。
+
+验证（本地库 65 事件）：
+
+```bash
+python -m unittest discover -s tests        # 202 项全绿（test_monetization 31 项 + test_brief_quality 17 项）
+python cleanup_db.py data/signals.db --apply # 既有库 122 实体 → 78，修掉 Musk 被当成公司
+python verify_urls.py --out <dir> --site-url https://sift.ccwu.cc   # 7 项检查全部通过（97 页 / 93 条 sitemap）
+```
+
+`cleanup_db.py` 会自己备份到 `database_backups/`，并以 `signals_undo_*.json` 记录可回滚的数据改动。
+
+### 批量生产（2026-12-04 第二轮）
+
+补内容时发现两件比"写不够"更要紧的事，都改在代码里而不是靠人工挑：
+
+1. **旧稿会赖着不走。** `REGEN_THRESHOLD` 只数新事件，一篇 567 词的旧 dossier 只要该实体没新增 3 条事件就永远不会重写，而它恰恰在导航最显眼的位置。新增 `needs_rebuild()`：现存 brief 低于 `MIN_WORDS` 或首段带元叙述，本轮就重建，不管事件差多少。
+2. **垃圾实体也在烧 LLM。** brief 候选只按事件数筛，不看这个实体最终会不会有页面，于是 `run`（Baseten 融资新闻里的动词）拿到一篇 1193 词的 dossier。候选构造现在先过 `is_publishable_entity()`，与页面渲染用同一道门。
+
+同一轮把审计出来的 35 个抽取垃圾（`run` / `mind` / `barron's` / `chinese` / `america` …）写进 `entity_rules.hold`，每条带原因，随时可单独放行。
+
+实数（本地库，00:00 起跑完整流水线）：
+
+| 指标 | 值 |
+|---|---|
+| 事件 | 124 条（`--no-publish` 补采 59 条，改写 124/124） |
+| 过发布门禁 | 120 条，4 条无判断留在 draft |
+| deep dive | 14 篇，938 / 1230 / 1427 词（min / 中位 / max），元叙述 0 处 |
+| 站点 | 170 页，sitemap 166 条，verify_urls 7 项全过 |
+
+```bash
+python scripts/build.py --no-publish --no-images   # 只补采，不花 LLM
+python scripts/build.py --briefs --no-images       # 改写 + 门禁 + 深页 + 出站
+python -m unittest discover -s tests               # 206 项
+python verify_urls.py --out out --site-url https://sift.ccwu.cc
+```
+
+**还没做、需要人工决策的**：真实 AdSense publisher ID 与广告位、newsletter 服务商（Buttondown / beehiiv / MailerLite）的表单 action、EEA/UK 流量的同意管理平台（Google 认证 CMP，AdSense 对欧洲流量强制要求）。这三项都无法用代码替代。
+

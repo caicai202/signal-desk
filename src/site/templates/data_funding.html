@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}AI financing by month — {{ site.name }}{% endblock %}
+{% block description %}Monthly count and headline value of AI financing events in the Signal Desk archive, plus the largest rounds recorded.{% endblock %}
+{% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
+{% block content %}
+
+<div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:24px">
+<div class="kicker"><a href="/data/" style="color:var(--accent)">Data</a> &nbsp;/&nbsp; Financing</div>
+<h1 style="margin-top:8px">Where the money went, month by month</h1>
+<p class="lede">Headline figures from financing dispatches in this archive. A round reported without an amount in the headline does not appear, so these totals are a floor rather than a census.</p>
+</div>
+
+<div style="display:flex;gap:38px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px;margin-bottom:26px">
+<div><div class="kicker-plain">Rounds tracked</div><div style="font-family:'Newsreader',serif;font-size:26px;font-weight:600">{{ funding.total_rounds }}</div></div>
+<div><div class="kicker-plain">Headline value</div><div style="font-family:'Newsreader',serif;font-size:26px;font-weight:600">${{ (funding.total_usd / 1000)|round(1) }}B</div></div>
+<div><div class="kicker-plain">Months covered</div><div style="font-family:'Newsreader',serif;font-size:26px;font-weight:600">{{ funding.series|length }}</div></div>
+</div>
+
+<div class="kicker" style="margin-bottom:6px">Monthly total, $ millions</div>
+{% set fmax = funding.max_total or 1 %}
+<div class="spark" style="height:130px">
+{% for m in funding.series %}
+<div class="{% if loop.last %}last{% endif %}" style="height:{{ ((m.total / fmax * 120)|round|int) if m.total else 2 }}px" title="{{ m.label }}: ${{ m.total|round|int }}M across {{ m.count }} rounds"></div>
+{% endfor %}
+</div>
+<div class="spark-x" style="margin-bottom:26px">{% for m in funding.series %}<div>{{ m.label }}</div>{% endfor %}</div>
+
+<div class="kicker" style="margin-bottom:8px">Monthly table</div>
+<table class="data-table">
+<tr><th>Month</th><th style="text-align:right">Rounds</th><th style="text-align:right">Headline value</th><th>&nbsp;</th></tr>
+{% for m in funding.series %}
+<tr>
+<td>{{ m.label }}</td>
+<td class="n">{{ m.count }}</td>
+<td class="n">{% if m.total %}${{ m.total|round|int }}M{% else %}—{% endif %}</td>
+<td style="width:40%">{% if m.total %}<span class="data-bar" style="width:{{ (m.total / fmax * 100)|round|int }}%"></span>{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+
+<div class="rule" style="margin:34px 0"></div>
+<div class="kicker" style="margin-bottom:8px">Largest rounds in the archive</div>
+<table class="data-table">
+<tr><th>Company</th><th>Round</th><th style="text-align:right">Headline value</th></tr>
+{% for r in funding.largest %}
+<tr>
+<td><strong>{{ r.company or '—' }}</strong></td>
+<td style="max-width:420px"><a href="{{ page_url('events', r.event.id) }}">{{ r.event.title }}</a></td>
+<td class="n" style="white-space:nowrap">${{ r.amount|round|int }}M</td>
+</tr>
+{% endfor %}
+{% if not funding.largest %}<tr><td colspan="3" style="color:var(--muted)">No priced rounds recorded yet.</td></tr>{% endif %}
+</table>
+
+{% if data_note %}<p style="font-size:11px;color:var(--muted);margin-top:24px">{{ data_note }}</p>{% endif %}
+<p style="font-size:11px;color:var(--muted)">Method: amounts are parsed from dispatch headlines; see <a href="/methodology/" style="color:var(--link)">the methodology</a>. Back to <a href="/data/" style="color:var(--link)">Data</a>.</p>
+
+{% endblock %}

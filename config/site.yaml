@@ -5,13 +5,19 @@ site:
     A searchable record of deals, launches, people and policy in the AI industry.
     Updated daily, organized by company and topic.
   language: en-US
-  url: https://signaldesk.example.com
+  # Real origin. The SITE_URL environment variable still wins at build time
+  # (GitHub Actions sets it to the Pages/custom domain), but the fallback must
+  # be the live site: canonical, sitemap and og:url are all derived from it.
+  url: https://sift.ccwu.cc
   author: Signal Desk Research
 
+# Analysis is the product; the event feed is the raw material behind it.
+# Order matters: the first two entries are the pages a first-time reader — and
+# an ad reviewer — should judge the site by.
 navigation:
-  - {label: Latest, path: /}
   - {label: Analysis, path: /briefs/}
-  - {label: Trends, path: /trending/}
+  - {label: Latest, path: /}
+  - {label: Data, path: /data/}
   - {label: Companies, path: /companies/}
   - {label: Topics, path: /topics/}
 
@@ -20,12 +26,43 @@ navigation:
 # The optional slots pin specific ad units to fixed positions; leave them at 0
 # until you have created matching units in the AdSense console.
 adsense:
-  publisher_id: ca-pub-0000000000000000
-  enabled: false
+  # Real ID comes from ADSENSE_PUB_ID (CI secret / local .env); the placeholder
+  # here is the "no account wired yet" state and suppresses every ad slot.
+  publisher_id: ca-pub-6929142776860932
+  enabled: true
   slots:
     after_article: 0
     sidebar: 0
     in_feed: 0
+
+# Second revenue leg. AdSense is the floor; the audience (AI-industry buyers)
+# is worth more as subscribers and sponsors than as impressions.
+# Newsletter: paste the provider's *form action* URL (Buttondown, MailerLite,
+# beehiiv, ConvertKit all expose one). While `enabled` is false or `action` is
+# blank the site falls back to the RSS call-to-action — never a dead form.
+monetization:
+  newsletter:
+    enabled: false
+    provider: ""
+    action: ""
+    placeholder: "you@company.com"
+    blurb: "One email each weekday: what actually changed in AI business, and why."
+    privacy_note: "No spam, no list rental, unsubscribe in one click."
+  sponsor:
+    enabled: false
+    label: "This deep dive is supported by"
+    text: ""
+    url: ""
+  # Shown on data pages so a reader can verify the numbers before citing them.
+  data_note: >-
+    Counts come from the tracked archive; each row links to the dispatches behind
+    it. Recalculated on every build.
+
+# Publication gates. `require_judgment` refuses to publish an event whose only
+# editorial line is category boilerplate ("remains a key signal of investor
+# appetite"). Those rows stay in the draft queue.
+publishing:
+  require_judgment: true
 
 # Entity gazetteer: known companies / people / topics to link events to.
 # Extraction also discovers unknown entities automatically.
@@ -99,3 +136,59 @@ entity_rules:
     muse: "AI agent name; product vs codename not confirmed"
     quick: "AWS feature name ('dubbed Quick'); not a standalone product"
     instinct: "Agent vendor named alongside OpenAI/Meta/Google; evidence insufficient"
+
+    # ---- Review queue, 2026-12-04: extraction artifacts found by auditing the
+    # 173-page build. Each of these was a rendered stub page with one event and
+    # no dossier. Lift an entry (delete the line) the moment a real story makes
+    # the name worth owning.
+
+    # Headline verbs and ordinary nouns the extractor promoted to "company".
+    run: "Ordinary verb ('run') capitalised by a headline, not a company"
+    mind: "Ordinary noun in 'mind-bending'; no company by this name"
+    world: "Ordinary noun; 'world' in headlines, not an entity"
+    name: "Ordinary noun; extraction artifact from 'name a price'"
+    sure: "Ordinary word from 'sure to'; not a company"
+    want: "Ordinary verb; extraction artifact"
+    taking: "Participle from 'taking on Nvidia'; not a company"
+    download: "Ordinary verb from 'download the report'; not a company"
+    beware: "Ordinary word from a headline warning; not a company"
+    whatever: "Ordinary pronoun from a quotation; not a company"
+    robots: "Category word, not a company; covered by the robotics topic"
+    futures: "'Futures' as in derivatives; not a company"
+    shaped: "Participle from 'shaped by'; not a company"
+    recently: "Adverb; extraction artifact"
+    during: "Preposition; extraction artifact"
+    terrible: "Adjective from a quotation; not a company"
+    employees: "Collective noun; not a company"
+    bias: "Abstract noun; not a company"
+    art: "Ordinary noun; 'state of the art', not an entity"
+    earth: "Ordinary noun; not a company"
+    cities: "Collective noun; not a company"
+    smartest: "Superlative from a quotation; not a company"
+    our: "Possessive pronoun; extraction artifact"
+    bridge: "Ordinary noun; not a company"
+    telecom: "Sector word; not a company"
+    lallian: "Token fragment; not a name"
+    ags: "Acronym fragment from a table; not a company"
+    alexander: "First name left over from a person mention; no surname, no entity"
+
+    # Sentence-boundary and possessive artifacts.
+    barron's: "Possessive of the magazine's name; page would be a duplicate of barron"
+    huang’s: "Possessive of Jensen Huang, split off as its own entity"
+    "davidson.": "Trailing period captured in the token; artifact"
+
+    # Country, region and product names flattened into the wrong kind.
+    america: "Country name; not a company profile"
+    christmas: "Calendar word from a retail story; not a company"
+    chinese: "Nationality adjective from 'China's'; not an entity"
+    "chatgpt plus openai": "Two product names concatenated by the extractor"
+
+# Dossiers held for evidence, not for wording: a 1,300-word analysis needs five
+# dispatches behind it. The company page stays up; only the deep dive waits.
+# Delete a line once the entity clears five events and rebuild.
+dossiers:
+  # The five-dispatch floor is enforced in code (MIN_EVENTS), so an entity that
+  # gains or loses dispatches crosses it on its own. This list is the separate,
+  # manual lever: withhold a deep dive that passes the floor for editorial
+  # reasons — a legal complaint, a contested figure, a source withdrawal.
+  hold: {}

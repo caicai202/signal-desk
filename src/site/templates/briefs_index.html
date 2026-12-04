@@ -9,6 +9,13 @@
 <p class="lede">Deep dives on the entities that keep appearing in the archive. Each one synthesizes dozens of tracked events into a single argument — what happened, what it means, and what to watch next.</p>
 </div>
 
+{% include "_newsletter.html" %}
+
+<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:4px">
+<span class="kicker-plain">All deep dives</span>
+<a href="/data/" style="font-size:11px;color:var(--link);font-weight:600">The numbers behind them →</a>
+</div>
+
 <div class="brief-index" style="border-top:none;margin-top:0">
 {% for item in briefs %}
 <a href="{{ page_url('briefs', item.slug) }}" style="align-items:baseline;padding:15px 0">

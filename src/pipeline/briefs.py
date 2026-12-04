@@ -17,6 +17,7 @@ import httpx
 from sqlalchemy import select
 
 from ..config import Settings
+from .entities import is_publishable_entity
 from ..storage import Brief, Database, Entity, Event, EventEntity
 
 SYSTEM = (
@@ -31,18 +32,42 @@ Entity: {name} ({kind})
 This archive has {count} discrete events about this entity. Below are their
 headlines and our editors' one-line judgments.
 
-Write a 800-1200 word original analysis in plain English with:
-1. An opening that states the single most important thing to understand about
-   {name} right now — a judgment, not a summary.
-2. Three to five short sections with plain-text headings on separate lines,
-   each tracing a theme visible in the events (e.g. capital, competition,
-   regulatory exposure, product strategy). Use the actual facts listed.
-3. A closing "What to watch" section naming the specific signals that would
-   change the conclusion.
+The page has to earn a search visit on its own: a reader arriving from Google
+should get an argument they cannot assemble by reading the dispatches one by one.
 
-Rules: use concrete numbers and dates where provided. Do not invent facts.
-Do not use marketing language or filler. Write like an analyst, not a press
-release. No bullet lists — flowing paragraphs under headings.
+Write a 1100-1500 word original analysis in plain English with:
+1. An opening paragraph that states the single most important thing to
+   understand about {name} right now — a falsifiable judgment, carrying at
+   least one concrete number or date from the events. Not a summary of what
+   happened, and never a sentence that would still be true of another company.
+2. Four to six short sections with plain-text headings on separate lines, each
+   tracing a theme visible in the events (capital, competition, regulatory
+   exposure, product strategy, distribution, cost structure). Every claim must
+   be traceable to a listed event or to arithmetic on them.
+3. A closing "What to watch" section naming two or three specific, checkable
+   signals — a filing, a number in an earnings report, a ruling, a hiring
+   pattern — that would change the conclusion above.
+
+Rules:
+- Open on the claim itself. Never use meta-framing such as "the single most
+  important thing to understand is", "this analysis will show" or "in this
+  piece" — those sentences are about the essay, not the company, and they read
+  as machine-written.
+- Use concrete numbers, dates and named parties from the EVENTS list. Do not
+  invent facts, quotes or figures that are not derivable from them.
+- Synthesize; do not walk the events in order. One event per paragraph is a
+  summary, not analysis.
+- Write like an analyst with a position, not a press release. No marketing
+  language, no filler, no "remains a key signal" / "highlights the importance".
+- No bullet lists — flowing paragraphs under headings.
+- Write every date as prose: "December 3, 2026". Never 2026-12-03, 12/03, or
+  a bare month name; the archive's ISO stamps are for machines, not readers.
+- Refer to the subject by name each time a sentence changes subject. Never
+  open a paragraph with "It", "Its", "They" or "The company" — the reader
+  arrived mid-thought and has no antecedent to attach it to.
+- The title must be the judgment itself, under 90 characters, not a label
+  like "Nvidia: an overview". Example: "Nvidia's risk has moved from demand
+  to Washington — and to one person."
 
 EVENTS:
 {events}
@@ -51,9 +76,183 @@ Return ONLY valid JSON: {{"title": "...", "body": "..."}}
 Use \\n for paragraph breaks and \\n\\n before each heading.
 """
 
-MIN_EVENTS = 4          # only brief entities with enough substance
+# Fed in when the draft comes back as one continuous block. The spec asks for
+# sections; the model still occasionally hands back 15 paragraphs of prose,
+# which reads as a wall on a 1300-word page and gives search engines no
+# structure to work with.
+REHEAD_HINT = """
+
+The draft you just wrote has no section headings — it is {paragraphs} paragraphs
+of continuous prose. Rewrite it with the same argument and the same facts, but
+in sections: a standalone heading line of at most eight words, then two or
+three paragraphs under it. No trailing period on heading lines. Keep the
+opening verdict paragraph as it is. Return the full article again as JSON.
+"""
+
+# Second pass when the draft comes back short. Expansion has to add analysis,
+# not adjectives: the events are the only facts the model may use.
+EXPAND_HINT = """
+
+The draft you just wrote is {words} words, below the 1100-word floor. Rewrite it
+longer by deepening the existing sections — more arithmetic on the same events,
+sharper counter-arguments, the specific mechanism behind each claim. Do not pad
+with adjectives, do not repeat the opening, and do not introduce any fact that
+is not in the EVENTS list. Return the full article again as JSON.
+"""
+
+# Fed in when a companion dossier already covers some of the same dispatches.
+# Without it the model happily writes the same governance story twice, once
+# under the company name and once under the CEO's — two pages, one argument.
+DIFFERENTIATE_HINT = """
+
+A companion deep dive already exists in this archive: "{other_title}" ({other_key}).
+It is built on partly overlapping dispatches. Do not restate that thesis. Write
+the piece that is only true of {name}: the decisions, incentives and constraints
+specific to this subject, using the dispatches the companion does not lean on.
+If the archive genuinely supports only one argument, open by naming the
+mechanism the companion leaves out, rather than repeating its conclusion.
+"""
+
+MIN_EVENTS = 5          # evidence floor: a dossier needs five dispatches to stand
 REGEN_THRESHOLD = 3     # regenerate after this many new events
-MAX_ENTITIES = 8        # cap per run to control cost
+MAX_ENTITIES = 12       # cap per run to control cost
+MIN_WORDS = 900         # below this the page cannot carry an argument
+MIN_HEADINGS = 3        # fewer section headings than this reads as one block
+# Two dossiers built on mostly the same dispatches are one page published
+# twice. A company and its CEO routinely trip this: the model writes the same
+# governance story under both names.
+DUPLICATE_OVERLAP = 0.7
+# Below the hard limit but above this, the two pieces share a story — enough to
+# require an explicit "write the different angle" instruction, not enough to
+# throw one away.
+PARTIAL_OVERLAP = 0.3
+
+# The model reaches for these openers whatever the prompt says. They are
+# sentences about the essay, not about the company, and they are the clearest
+# "a machine wrote this" tell on the page — so they are unwrapped in code
+# rather than requested away.
+META_OPENERS = (
+    r"the single most important thing to understand(?: about [^.]{0,90}?)? is that ",
+    r"the most important thing to understand(?: about [^.]{0,90}?)? is that ",
+    r"the key thing to understand(?: about [^.]{0,90}?)? is that ",
+    r"what matters most(?: about [^.]{0,90}?)? is that ",
+)
+
+
+def word_count(text: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9'\u2019-]+", text or ""))
+
+
+def strip_meta_framing(body: str) -> str:
+    """Drop a 'the most important thing to understand is that' wrapper.
+
+    Only the opening paragraph is touched, and only one wrapper: the sentence
+    after it is usually the real judgment, so unwrapping keeps the argument and
+    deletes the throat-clearing.
+    """
+    if not body:
+        return body
+    parts = re.split(r"(\n\s*\n)", body, maxsplit=1)
+    first = parts[0]
+    for pattern in META_OPENERS:
+        replaced = re.sub(pattern, "", first, count=1, flags=re.I)
+        if replaced != first:
+            replaced = replaced[:1].upper() + replaced[1:] if replaced else replaced
+            parts[0] = replaced
+            return "".join(parts)
+    return body
+
+
+def jaccard(a: set, b: set) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July",
+           "August", "September", "October", "November", "December")
+_ISO_DATE = re.compile(r"\b(20\d{2})-(\d{2})-(\d{2})\b")
+
+
+def normalize_dates(body: str) -> str:
+    """Rewrite ISO dates as prose dates.
+
+    The model alternates between "December 3, 2026" and "2026-12-03" inside the
+    same paragraph, which reads as machine output. One form, applied in code,
+    so it cannot drift back.
+    """
+    def swap(m: re.Match) -> str:
+        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if not 1 <= month <= 12 or not 1 <= day <= 31:
+            return m.group(0)
+        return f"{_MONTHS[month - 1]} {day}, {year}"
+
+    return _ISO_DATE.sub(swap, body or "")
+
+
+def is_duplicate_angle(event_ids: set, accepted: list[tuple[str, set, str]]) -> str | None:
+    """Return the key this candidate duplicates, or None if the angle is new.
+
+    `accepted` is ordered by evidence volume, so the richer dossier wins and
+    the thinner retelling is the one that gets skipped.
+    """
+    for key, other_ids, _title in accepted:
+        if jaccard(event_ids, other_ids) >= DUPLICATE_OVERLAP:
+            return key
+    return None
+
+
+def companion_for(event_ids: set, accepted: list[tuple[str, set, str]]) -> tuple[str, str] | None:
+    """The closest already-written dossier that shares part of this story."""
+    best: tuple[float, str, str] | None = None
+    for key, other_ids, title in accepted:
+        overlap = jaccard(event_ids, other_ids)
+        if PARTIAL_OVERLAP <= overlap < DUPLICATE_OVERLAP:
+            if best is None or overlap > best[0]:
+                best = (overlap, key, title)
+    return (best[1], best[2]) if best else None
+
+
+def needs_rebuild(brief) -> bool:
+    """True for a stored brief that would fail today's gates.
+
+    Dossiers written before the quality gates existed sit in the archive with
+    567-850 words and a meta opener; the "enough new events" rule would leave
+    them in place for weeks, on the most-linked pages of the site. Rebuild them
+    once, on the same floor the generator itself enforces.
+    """
+    body = getattr(brief, "body", "") or ""
+    if word_count(body) < MIN_WORDS:
+        return True
+    if count_headings(body) < MIN_HEADINGS:
+        return True
+    return strip_meta_framing(body) != body
+
+
+def looks_like_heading(line: str) -> bool:
+    """A section heading as the template will render it.
+
+    Kept here so the generator and the brief gate agree: a line the gate counts
+    as a heading must be a line the page turns into an <h2>, otherwise the gate
+    guarantees structure that never appears.
+    """
+    text = line.strip()
+    if text.startswith("#"):
+        text = text.lstrip("#").strip()
+    if not text:
+        return False
+    if text.startswith(("-", "*", ">")):
+        return False
+    return len(text) < 70 and not text.endswith((".", "!", "?", ":", ";"))
+
+
+def count_headings(body: str) -> int:
+    """How many section headings a body carries."""
+    return sum(
+        1
+        for line in (body or "").splitlines()
+        if line.strip() and looks_like_heading(line)
+    )
 
 # Names that are real entities but too vague to anchor a deep dive, or are
 # news outlets mentioned as the reporter rather than the subject of events.
@@ -64,6 +263,14 @@ STOP_ENTITY_NAMES = {
     "globe", "mail", "post", "times", "news", "daily", "journal",
 }
 
+
+# Topics are allowed to anchor a deep dive (chips, AI regulation, data centers
+# are exactly the long-tail queries worth owning) — except for the ones whose
+# name is a category rather than a subject. A "funding" brief argues nothing.
+GENERIC_TOPIC_KEYS = {
+    "funding", "ai", "tech", "technology", "business", "policy", "startups",
+    "venture", "regulation", "markets", "industry",
+}
 
 class BriefGenerator:
     def __init__(self, settings: Settings, db: Database):
@@ -131,25 +338,54 @@ class BriefGenerator:
         from .entities import BLOCKLIST
 
         id_to_entity = {e.id: e for e in entities}
+
+        def _briefable(ent: Entity, evs: list[Event]) -> bool:
+            key = ent.key.lower()
+            if len(evs) < MIN_EVENTS:
+                return False
+            if key in BLOCKLIST or key in STOP_ENTITY_NAMES:
+                return False
+            # Spend no LLM call on an entity that will not get a page: the hold
+            # queue and the generic-word gate decide publication, and a dossier
+            # written for a held entity is a page the site never serves.
+            if not is_publishable_entity(
+                ent.name,
+                int(ent.derived or 1),
+                len(evs),
+                curated=int(ent.derived or 1) == 0,
+            ):
+                return False
+            if ent.kind in ("company", "person"):
+                return True
+            # Topics: real subjects only, never a category noun.
+            return ent.kind == "topic" and key not in GENERIC_TOPIC_KEYS
+
         candidates = [
             (id_to_entity[eid], evs)
             for eid, evs in by_entity.items()
-            if eid in id_to_entity
-            and id_to_entity[eid].kind in ("company", "person")
-            and id_to_entity[eid].key.lower() not in BLOCKLIST
-            and id_to_entity[eid].key.lower() not in STOP_ENTITY_NAMES
-            and len(evs) >= MIN_EVENTS
+            if eid in id_to_entity and _briefable(id_to_entity[eid], evs)
         ]
         candidates.sort(key=lambda x: len(x[1]), reverse=True)
         candidates = candidates[:MAX_ENTITIES]
 
         result: dict[str, str] = {}
+        # Ordered by evidence volume (candidates are sorted above), so when two
+        # dossiers cover the same dispatches the richer one is the one built.
+        accepted: list[tuple[str, set, str]] = []
         for ent, evs in candidates:
+            ids = {e.id for e in evs}
+            duplicate_of = is_duplicate_angle(ids, accepted)
+            if duplicate_of:
+                result[ent.key] = f"duplicate of {duplicate_of}"
+                continue
             old = existing.get(ent.key)
-            # Skip if fresh enough and not enough new events since last brief.
+            # Skip only when the page is both recent enough and still passing
+            # today's gates; a stale thin dossier gets rebuilt here.
             if not force and old and old.event_count:
-                if len(evs) - old.event_count < REGEN_THRESHOLD:
+                if (len(evs) - old.event_count < REGEN_THRESHOLD
+                        and not needs_rebuild(old)):
                     result[ent.key] = "current"
+                    accepted.append((ent.key, ids, old.title or ent.name))
                     continue
 
             evs_sorted = sorted(evs, key=lambda e: e.published or datetime.min, reverse=True)
@@ -163,22 +399,56 @@ class BriefGenerator:
             prompt = PROMPT.format(
                 name=ent.name, kind=ent.kind, count=len(evs), events="\n".join(lines)
             )
+            companion = companion_for(ids, accepted)
+            if companion:
+                prompt += DIFFERENTIATE_HINT.format(
+                    other_title=companion[1], other_key=companion[0], name=ent.name
+                )
             generated = self._call_llm(prompt)
             if not generated:
                 result[ent.key] = "failed"
                 continue
+
+            title = generated["title"]
+            body = strip_meta_framing(generated["body"])
+            # One expansion pass. A short page cannot carry an argument, but a
+            # second failure is accepted rather than silently dropped: a thin
+            # deep dive is still better than none, and the shortfall is visible
+            # in the log.
+            if word_count(body) < MIN_WORDS:
+                expanded = self._call_llm(prompt + EXPAND_HINT.format(words=word_count(body)))
+                if expanded and word_count(expanded["body"]) > word_count(body):
+                    title = expanded.get("title") or title
+                    body = strip_meta_framing(expanded["body"])
+                if word_count(body) < MIN_WORDS:
+                    result[f"{ent.key}:short"] = str(word_count(body))
+
+            # One structure pass: a 1300-word page with no section headings is a
+            # wall of text, and the template has nothing to hang an <h2> on.
+            if count_headings(body) < MIN_HEADINGS:
+                reheaded = self._call_llm(prompt + REHEAD_HINT.format(
+                    paragraphs=len([p for p in re.split(r"\n\s*\n", body) if p.strip()])
+                ))
+                if reheaded and count_headings(reheaded["body"]) > count_headings(body):
+                    title = reheaded.get("title") or title
+                    body = strip_meta_framing(reheaded["body"])
+                if count_headings(body) < MIN_HEADINGS:
+                    result[f"{ent.key}:flat"] = str(count_headings(body))
+
+            body = normalize_dates(body)
 
             with self.db.session() as s:
                 brief = s.get(Brief, ent.key)
                 if brief is None:
                     brief = Brief(entity_key=ent.key)
                     s.add(brief)
-                brief.title = generated["title"]
-                brief.body = generated["body"]
+                brief.title = title
+                brief.body = body
                 brief.event_count = len(evs)
                 brief.generated_at = datetime.now(timezone.utc)
                 brief.model = self.settings.llm_model or "auto"
                 s.commit()
+            accepted.append((ent.key, ids, title))
             result[ent.key] = "generated"
 
         return result

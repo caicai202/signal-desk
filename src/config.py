@@ -11,6 +11,15 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 
 
+PLACEHOLDER_PUB = "ca-pub-0000000000000000"
+
+
+def _is_placeholder_pub(value: str) -> bool:
+    """True for the "no account wired yet" ID, whatever the prefix."""
+    bare = value[len("ca-"):] if value.startswith("ca-") else value
+    return bare == PLACEHOLDER_PUB[len("ca-"):] or "0000000000000000" in bare
+
+
 @dataclass
 class Settings:
     root: Path = ROOT
@@ -20,6 +29,9 @@ class Settings:
     entities: dict = field(default_factory=dict)
     entity_rules: dict = field(default_factory=dict)
     adsense: dict = field(default_factory=dict)
+    monetization: dict = field(default_factory=dict)
+    publishing: dict = field(default_factory=dict)
+    dossiers: dict = field(default_factory=dict)
     llm_provider: str = "none"
     llm_api_key: str = ""
     llm_base_url: str = ""
@@ -38,7 +50,19 @@ class Settings:
         site_cfg = _yaml("site.yaml")
         src_cfg = _yaml("sources.yaml")
         site = site_cfg.get("site", {})
-        adsense = site_cfg.get("adsense", {})
+        adsense = dict(site_cfg.get("adsense", {}))
+        # The publisher ID is account-bound and belongs to the operator, not to
+        # the repository. CI passes it as ADSENSE_PUB_ID; a local .env may do
+        # the same. YAML keeps the placeholder so a clone without the secret
+        # cannot emit an ads.txt that claims inventory it does not own.
+        #
+        # A placeholder in the environment is not an instruction: it is the
+        # default a CI secret inherits when nobody set one. Letting it win would
+        # quietly strip ads.txt from a repo that does carry the real ID, so the
+        # YAML value stays in charge until a real one appears.
+        env_pub = os.getenv("ADSENSE_PUB_ID", "").strip()
+        if env_pub and not _is_placeholder_pub(env_pub):
+            adsense["publisher_id"] = env_pub
         return cls(
             site=site,
             navigation=site_cfg.get("navigation", []),
@@ -46,6 +70,9 @@ class Settings:
             entities=site_cfg.get("entities", {}),
             entity_rules=site_cfg.get("entity_rules", {}),
             adsense=adsense,
+            monetization=site_cfg.get("monetization", {}),
+            publishing=site_cfg.get("publishing", {}),
+            dossiers=site_cfg.get("dossiers", {}),
             llm_provider=os.getenv("LLM_PROVIDER", "none").lower(),
             llm_api_key=os.getenv("LLM_API_KEY", ""),
             llm_base_url=os.getenv("LLM_BASE_URL", ""),

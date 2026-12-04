@@ -148,6 +148,25 @@ CATEGORY_FRAME = {
     "tech": "Infrastructure and tooling changes set the ceiling for what products can ship next.",
 }
 
+# Any of these frames is *true* and worth nothing: it would fit a thousand
+# other stories unchanged. They are the exact sentences an ad reviewer quotes
+# when rejecting a site for low-value content, so an event carrying only this
+# line is held back from publication (see `publishing.require_judgment`) and
+# marked noindex if it somehow reaches the archive.
+BOILERPLATE_NOTES = frozenset(CATEGORY_FRAME.values())
+
+
+def is_boilerplate_note(note: str | None) -> bool:
+    """True when a note says nothing story-specific.
+
+    Empty, whitespace-only, or one of the category frames above. Deliberately
+    exact-match: a real judgment that happens to be short must never be
+    mistaken for filler.
+    """
+    text = (note or "").strip()
+    return not text or text in BOILERPLATE_NOTES
+
+
 
 def _offline_rewrite(item: Item, entities: list[str]) -> Rewrite:
     """Deterministic, readable value-add without an LLM."""

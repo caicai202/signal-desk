@@ -99,10 +99,16 @@ jobs:
           CLOUD_ENDPOINT=${CLOUD_ENDPOINT}
           CLOUD_ACCESS_KEY=${CLOUD_ACCESS_KEY}
           SITE_URL=${SITE_URL}
-          ADSENSE_PUB_ID=${ADSENSE_PUB_ID:-ca-pub-0000000000000000}
           FETCH_TIMEOUT=20
           FETCH_DELAY=1.0
           EOF
+          # Only shadow the YAML when the secret actually exists. Writing the
+          # placeholder unconditionally meant a repo whose site.yaml carries the
+          # real publisher ID still built without ads.txt — the .env value wins
+          # in Settings.load(), so the deploy looked configured and served 404.
+          if [ -n "$ADSENSE_PUB_ID" ]; then
+            echo "ADSENSE_PUB_ID=$ADSENSE_PUB_ID" >> .env
+          fi
 
       # Reconcile the cached archive with today's gates before building. This
       # only removes meaningless entity rows and collapses duplicate stories;

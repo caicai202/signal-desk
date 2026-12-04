@@ -10,6 +10,7 @@
 {% block twitter_image %}{% if event.image_path %}<meta name="twitter:image" content="{{ site_url }}{{ event.image_path }}">{% endif %}{% endblock %}
 {% block twitter_card %}{% if event.image_path %}summary_large_image{% else %}summary{% endif %}{% endblock %}
 {% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
+{% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block content %}
 <div class="article">
 <div class="kicker-plain">{{ event.category }} &nbsp;·&nbsp; {{ event.published|date }}</div>
@@ -35,6 +36,15 @@
 <p style="margin:22px 0;font-size:12.5px"><a href="{{ event.url }}" rel="nofollow noopener" target="_blank" style="color:var(--link);font-weight:600">Read the original report →</a></p>
 
 {% set placement = 'after_article' %}{% include "_ad.html" %}
+
+{% if deep_slug %}
+<div class="rule"></div>
+<div style="border-left:3px solid var(--accent);padding:2px 0 2px 16px">
+<div class="kicker">The bigger picture</div>
+<p style="margin:6px 0 4px;font-size:15px;line-height:1.6">This dispatch is one entry in a longer record. Read the full analysis built on it.</p>
+<a href="{{ page_url('briefs', deep_slug) }}" style="color:var(--link);font-weight:600;font-size:13px">Read the deep dive →</a>
+</div>
+{% endif %}
 
 {% if entities %}
 <div class="rule"></div>

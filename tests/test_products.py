@@ -80,7 +80,11 @@ class TestVocabIsConfigDriven(unittest.TestCase):
         vocab = entity_vocab(force=True)
         self.assertIn("chatgpt", vocab.products)
         self.assertIn("claude", vocab.products)
-        self.assertEqual(len(vocab.hold), 5)
+        # The queue grows as reviews find new artifacts; what must hold is that
+        # it loaded and that every entry carries a reason a reviewer can act on.
+        self.assertGreaterEqual(len(vocab.hold), 5)
+        for key in ("chat", "current", "muse", "quick", "instinct"):
+            self.assertIn(key, vocab.hold)
         for key, reason in vocab.hold.items():
             with self.subTest(key=key):
                 self.assertTrue(reason.strip(), f"{key} needs a recorded reason")
