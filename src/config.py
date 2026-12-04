@@ -41,7 +41,14 @@ class Settings:
         site_cfg = _yaml("site.yaml")
         src_cfg = _yaml("sources.yaml")
         site = site_cfg.get("site", {})
-        adsense = site_cfg.get("adsense", {})
+        adsense = dict(site_cfg.get("adsense", {}))
+        # The publisher ID is account-bound and belongs to the operator, not to
+        # the repository. CI passes it as ADSENSE_PUB_ID; a local .env may do
+        # the same. YAML keeps the placeholder so a clone without the secret
+        # cannot emit an ads.txt that claims inventory it does not own.
+        env_pub = os.getenv("ADSENSE_PUB_ID", "").strip()
+        if env_pub:
+            adsense["publisher_id"] = env_pub
         return cls(
             site=site,
             navigation=site_cfg.get("navigation", []),
