@@ -70,9 +70,106 @@ Return ONLY valid JSON: {{"title": "...", "body": "..."}}
 Use \\n for paragraph breaks and \\n\\n before each heading.
 """
 
+# Second pass when the draft comes back short. Expansion has to add analysis,
+# not adjectives: the events are the only facts the model may use.
+EXPAND_HINT = """
+
+The draft you just wrote is {words} words, below the 1100-word floor. Rewrite it
+longer by deepening the existing sections — more arithmetic on the same events,
+sharper counter-arguments, the specific mechanism behind each claim. Do not pad
+with adjectives, do not repeat the opening, and do not introduce any fact that
+is not in the EVENTS list. Return the full article again as JSON.
+"""
+
+# Fed in when a companion dossier already covers some of the same dispatches.
+# Without it the model happily writes the same governance story twice, once
+# under the company name and once under the CEO's — two pages, one argument.
+DIFFERENTIATE_HINT = """
+
+A companion deep dive already exists in this archive: "{other_title}" ({other_key}).
+It is built on partly overlapping dispatches. Do not restate that thesis. Write
+the piece that is only true of {name}: the decisions, incentives and constraints
+specific to this subject, using the dispatches the companion does not lean on.
+If the archive genuinely supports only one argument, open by naming the
+mechanism the companion leaves out, rather than repeating its conclusion.
+"""
+
 MIN_EVENTS = 3          # only brief entities with enough substance
 REGEN_THRESHOLD = 3     # regenerate after this many new events
 MAX_ENTITIES = 12       # cap per run to control cost
+MIN_WORDS = 900         # below this the page cannot carry an argument
+# Two dossiers built on mostly the same dispatches are one page published
+# twice. A company and its CEO routinely trip this: the model writes the same
+# governance story under both names.
+DUPLICATE_OVERLAP = 0.7
+# Below the hard limit but above this, the two pieces share a story — enough to
+# require an explicit "write the different angle" instruction, not enough to
+# throw one away.
+PARTIAL_OVERLAP = 0.3
+
+# The model reaches for these openers whatever the prompt says. They are
+# sentences about the essay, not about the company, and they are the clearest
+# "a machine wrote this" tell on the page — so they are unwrapped in code
+# rather than requested away.
+META_OPENERS = (
+    r"the single most important thing to understand(?: about [^.]{0,90}?)? is that ",
+    r"the most important thing to understand(?: about [^.]{0,90}?)? is that ",
+    r"the key thing to understand(?: about [^.]{0,90}?)? is that ",
+    r"what matters most(?: about [^.]{0,90}?)? is that ",
+)
+
+
+def word_count(text: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9'\u2019-]+", text or ""))
+
+
+def strip_meta_framing(body: str) -> str:
+    """Drop a 'the most important thing to understand is that' wrapper.
+
+    Only the opening paragraph is touched, and only one wrapper: the sentence
+    after it is usually the real judgment, so unwrapping keeps the argument and
+    deletes the throat-clearing.
+    """
+    if not body:
+        return body
+    parts = re.split(r"(\n\s*\n)", body, maxsplit=1)
+    first = parts[0]
+    for pattern in META_OPENERS:
+        replaced = re.sub(pattern, "", first, count=1, flags=re.I)
+        if replaced != first:
+            replaced = replaced[:1].upper() + replaced[1:] if replaced else replaced
+            parts[0] = replaced
+            return "".join(parts)
+    return body
+
+
+def jaccard(a: set, b: set) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def is_duplicate_angle(event_ids: set, accepted: list[tuple[str, set, str]]) -> str | None:
+    """Return the key this candidate duplicates, or None if the angle is new.
+
+    `accepted` is ordered by evidence volume, so the richer dossier wins and
+    the thinner retelling is the one that gets skipped.
+    """
+    for key, other_ids, _title in accepted:
+        if jaccard(event_ids, other_ids) >= DUPLICATE_OVERLAP:
+            return key
+    return None
+
+
+def companion_for(event_ids: set, accepted: list[tuple[str, set, str]]) -> tuple[str, str] | None:
+    """The closest already-written dossier that shares part of this story."""
+    best: tuple[float, str, str] | None = None
+    for key, other_ids, title in accepted:
+        overlap = jaccard(event_ids, other_ids)
+        if PARTIAL_OVERLAP <= overlap < DUPLICATE_OVERLAP:
+            if best is None or overlap > best[0]:
+                best = (overlap, key, title)
+    return (best[1], best[2]) if best else None
 
 # Names that are real entities but too vague to anchor a deep dive, or are
 # news outlets mentioned as the reporter rather than the subject of events.
@@ -179,12 +276,21 @@ class BriefGenerator:
         candidates = candidates[:MAX_ENTITIES]
 
         result: dict[str, str] = {}
+        # Ordered by evidence volume (candidates are sorted above), so when two
+        # dossiers cover the same dispatches the richer one is the one built.
+        accepted: list[tuple[str, set, str]] = []
         for ent, evs in candidates:
+            ids = {e.id for e in evs}
+            duplicate_of = is_duplicate_angle(ids, accepted)
+            if duplicate_of:
+                result[ent.key] = f"duplicate of {duplicate_of}"
+                continue
             old = existing.get(ent.key)
             # Skip if fresh enough and not enough new events since last brief.
             if not force and old and old.event_count:
                 if len(evs) - old.event_count < REGEN_THRESHOLD:
                     result[ent.key] = "current"
+                    accepted.append((ent.key, ids, old.title or ent.name))
                     continue
 
             evs_sorted = sorted(evs, key=lambda e: e.published or datetime.min, reverse=True)
@@ -198,22 +304,42 @@ class BriefGenerator:
             prompt = PROMPT.format(
                 name=ent.name, kind=ent.kind, count=len(evs), events="\n".join(lines)
             )
+            companion = companion_for(ids, accepted)
+            if companion:
+                prompt += DIFFERENTIATE_HINT.format(
+                    other_title=companion[1], other_key=companion[0], name=ent.name
+                )
             generated = self._call_llm(prompt)
             if not generated:
                 result[ent.key] = "failed"
                 continue
+
+            title = generated["title"]
+            body = strip_meta_framing(generated["body"])
+            # One expansion pass. A short page cannot carry an argument, but a
+            # second failure is accepted rather than silently dropped: a thin
+            # deep dive is still better than none, and the shortfall is visible
+            # in the log.
+            if word_count(body) < MIN_WORDS:
+                expanded = self._call_llm(prompt + EXPAND_HINT.format(words=word_count(body)))
+                if expanded and word_count(expanded["body"]) > word_count(body):
+                    title = expanded.get("title") or title
+                    body = strip_meta_framing(expanded["body"])
+                if word_count(body) < MIN_WORDS:
+                    result[f"{ent.key}:short"] = str(word_count(body))
 
             with self.db.session() as s:
                 brief = s.get(Brief, ent.key)
                 if brief is None:
                     brief = Brief(entity_key=ent.key)
                     s.add(brief)
-                brief.title = generated["title"]
-                brief.body = generated["body"]
+                brief.title = title
+                brief.body = body
                 brief.event_count = len(evs)
                 brief.generated_at = datetime.now(timezone.utc)
                 brief.model = self.settings.llm_model or "auto"
                 s.commit()
+            accepted.append((ent.key, ids, title))
             result[ent.key] = "generated"
 
         return result
