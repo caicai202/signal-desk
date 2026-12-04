@@ -22,8 +22,20 @@
 {% endfor %}
 </div>
 
+{% set placement = 'after_article' %}{% include "_ad.html" %}
+
+{% set sponsor = (monetization.get('sponsor', {}) if monetization else {}) %}
+{% if sponsor.get('enabled') and sponsor.get('text') %}
+<div class="sponsor">
+{{ sponsor.get('label', 'Supported by') }}
+{% if sponsor.get('url') %}<a href="{{ sponsor.get('url') }}" rel="sponsored noopener" target="_blank">{{ sponsor.get('text') }}</a>{% else %}<strong>{{ sponsor.get('text') }}</strong>{% endif %}
+</div>
+{% endif %}
+
+{% include "_newsletter.html" %}
+
 <div style="border-top:1px solid var(--ink);margin-top:34px;padding-top:14px;font-size:11.5px;color:var(--muted)">
-This analysis is generated from events tracked in our archive and reviewed by Signal Desk. It is original synthesis, not a repost of any single source.
+This analysis is generated from events tracked in our archive and reviewed by Signal Desk. It is original synthesis, not a repost of any single source. <a href="/methodology/" style="color:var(--link)">How this is built →</a>
 </div>
 
 <div class="brief-index">

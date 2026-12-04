@@ -75,6 +75,35 @@ STATIC_PAGES = {
             ]},
         ],
     },
+    "methodology": {
+        "path": "/methodology/",
+        "title": "How this archive is built",
+        "kicker": "Methodology",
+        "lede": "Where the events come from, what we filter out, how the analysis is written, and what we get wrong.",
+        "sections": [
+            {"heading": "Sources", "paragraphs": [
+                "Events are collected from a fixed list of roughly forty business and technology publishers, plus targeted searches of aggregated news feeds. The list lives in the repository and changes by pull request, not by whim. Every dispatch links to the publisher that reported it — we do not republish their articles, and a dispatch that only repeats a headline without adding anything is not published at all.",
+                "Aggregated feeds contain a long tail of rewritten press releases and content farms. A source-quality gate checks each item against a publisher allow-list and a block-list before it can enter the archive; anything whose publisher cannot be resolved is held rather than waved through.",
+            ]},
+            {"heading": "What gets excluded", "paragraphs": [
+                "Consumer product launches, celebrity and lifestyle coverage, opinion columns, and stories whose only AI connection is a mention are dropped. Entities are only given their own dossier page after at least two tracked events, because a one-event page is thin content that helps nobody.",
+                "An event is published only when the editorial line is specific to that story. Category filler — the sentence that would be equally true of any financing round — is rejected, and the entry stays in the draft queue.",
+            ]},
+            {"heading": "How the analysis is written", "paragraphs": [
+                "Analysis pages are drafted by a language model from the tracked events, then checked by an editor: facts are traced back to the listed dispatches, numbers recalculated, and claims that cannot be supported are cut. The model is given only our own event list, never the open web, so it cannot import a number we did not record.",
+                "We say this plainly because the alternative — passing model output off as reporting — is what makes readers distrust a site. Signal Desk does not do original reporting. Where a claim is an inference rather than a recorded fact, the text says so.",
+            ]},
+            {"heading": "Numbers on the data pages", "paragraphs": [
+                "The data pages count events in this archive, not events in the world. A quiet month can mean a quiet month or a month when a feed was unreachable; financing totals are parsed from headline text and are a floor, not a census. Every row links to the dispatches behind it so a reader can check the arithmetic before citing it.",
+            ]},
+            {"heading": "Corrections", "paragraphs": [
+                'Mistakes are fixed in the underlying record, which then reappears corrected in the dossier and the data pages. Send them through the <a href="/contact/">contact page</a>; corrections are noted in the entry rather than silently overwritten.',
+            ]},
+            {"heading": "Independence and funding", "paragraphs": [
+                "The site is supported by display advertising and, where a page says so, by a named sponsor. Sponsors do not see coverage before publication, cannot commission an analysis, and are never described as endorsing a conclusion. Advertising is labelled, and no payment changes a ranking, a headline or a verdict.",
+            ]},
+        ],
+    },
 }
 
 
@@ -149,6 +178,171 @@ def renders_page(kind: str, event_count: int, publish_products: bool = False) ->
     return True
 
 
+def sitemap_priority(path: str) -> str:
+    """Crawl hint that matches what the site is actually selling.
+
+    Original analysis and the data pages are the assets that can rank and that
+    a reviewer should land on first; individual dispatches are supporting
+    evidence, so they rank last and a crawler budgeting its way through the
+    file spends that budget on the pages with a reason to exist.
+    """
+    if path == "/":
+        return "1.0"
+    if path.startswith("/briefs"):
+        return "0.9"
+    if path.startswith("/data"):
+        return "0.8"
+    if path.startswith(("/companies", "/people", "/topics", "/products")):
+        return "0.6"
+    if path.startswith("/events/"):
+        return "0.4"
+    return "0.5"
+
+
+ADS_TXT_AUTHORITY = "f08c47fec0942fa0"  # Google's certification authority id
+
+
+def ads_txt_line(adsense: dict) -> str | None:
+    """The ads.txt record AdSense requires — or None while monetisation is off.
+
+    Emitted only for a real publisher ID. A file claiming `ca-pub-000…` is
+    worse than no file: it tells ad buyers the inventory is authorised when it
+    is not, which is exactly what gets an account flagged.
+    """
+    adsense = adsense or {}
+    publisher = str(adsense.get("publisher_id") or "")
+    if not adsense.get("enabled") or not publisher:
+        return None
+    if "0000000000000000" in publisher:
+        return None
+    bare = publisher[len("ca-"):] if publisher.startswith("ca-") else publisher
+    if not bare.startswith("pub-"):
+        return None
+    return f"google.com, {bare}, DIRECT, {ADS_TXT_AUTHORITY}\n"
+
+
+_AMOUNT_RE = re.compile(r"\$\s?([\d,.]+)\s*(billion|million|bn|mn|[bm])\b", re.I)
+
+
+def parse_amount_musd(text: str) -> float | None:
+    """Headline money in USD millions. A floor parsed from prose, not a census."""
+    match = _AMOUNT_RE.search(text or "")
+    if not match:
+        return None
+    try:
+        value = float(match.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    unit = match.group(2).lower()
+    return value * 1000 if unit.startswith("b") else value
+
+
+def _naive(value):
+    return value.replace(tzinfo=None) if value is not None and value.tzinfo else value
+
+
+def _first_paragraph(body: str) -> str:
+    """The verdict line a brief opens with, for index teasers."""
+    for chunk in re.split(r"\n\s*\n", (body or "").strip()):
+        text = " ".join(line.strip() for line in chunk.splitlines() if line.strip())
+        if text and not text.endswith((".", "!", "?", ":", ";")) and len(text) < 70:
+            continue  # a heading, not the opening
+        if text:
+            return text
+    return ""
+
+
+def _funding_context(events, entities_by_event, now_naive, months: int = 9) -> dict:
+    """Monthly financing totals and the largest rounds in the archive.
+
+    Amounts are parsed from headline text, so this is a floor: a round reported
+    without a figure in the headline simply does not appear.
+    """
+    from collections import defaultdict
+
+    rounds: list[dict] = []
+    for ev in events:
+        amount = parse_amount_musd(ev.title or "")
+        if amount is None:
+            continue
+        companies = [e.name for e in entities_by_event.get(ev.id, []) if e.kind == "company"]
+        rounds.append({"event": ev, "amount": amount, "company": companies[0] if companies else ""})
+
+    buckets: dict[str, dict] = {}
+    for i in range(months - 1, -1, -1):
+        month = (now_naive.replace(day=1) - _months_back(i)).strftime("%Y-%m")
+        buckets[month] = {"label": _month_label(month), "count": 0, "total": 0.0}
+
+    for row in rounds:
+        month = _naive(row["event"].published)
+        if not month:
+            continue
+        key = month.strftime("%Y-%m")
+        if key in buckets:
+            buckets[key]["count"] += 1
+            buckets[key]["total"] += row["amount"]
+
+    series = [{"month": k, **v} for k, v in sorted(buckets.items())]
+    largest = sorted(rounds, key=lambda r: r["amount"], reverse=True)[:10]
+    return {
+        "series": series,
+        "largest": largest,
+        "total_rounds": len(rounds),
+        "total_usd": sum(r["amount"] for r in rounds),
+        "max_total": max([s["total"] for s in series] + [1.0]),
+    }
+
+
+def _months_back(count: int):
+    from datetime import timedelta
+    # 31 days per step keeps month boundaries stable enough for a 9-bar chart.
+    return timedelta(days=31 * count)
+
+
+def _month_label(key: str) -> str:
+    try:
+        year, month = key.split("-")
+        return datetime(int(year), int(month), 1).strftime("%b %y")
+    except (ValueError, TypeError):
+        return key
+
+
+def _coverage_context(events, entities, events_by_entity, now_naive) -> dict:
+    """Reporting velocity per company: last 30 days against the 30 before.
+
+    The interesting number is not volume but change — a company going from 2 to
+    9 dispatches in a month is the story before the story.
+    """
+    from datetime import timedelta
+
+    start_recent = now_naive - timedelta(days=30)
+    start_prev = now_naive - timedelta(days=60)
+
+    rows = []
+    for ent in entities:
+        if ent.kind != "company":
+            continue
+        dated = [_naive(e.published) for e in events_by_entity.get(ent.id, []) if e.published]
+        if len(dated) < 2:
+            continue
+        recent = sum(1 for d in dated if d >= start_recent)
+        previous = sum(1 for d in dated if start_prev <= d < start_recent)
+        rows.append({
+            "entity": ent,
+            "recent": recent,
+            "previous": previous,
+            "total": len(dated),
+            "delta": recent - previous,
+            "last": max(dated),
+        })
+
+    rows.sort(key=lambda r: (-r["recent"], -r["total"]))
+    rising = sorted([r for r in rows if r["delta"] > 0], key=lambda r: -r["delta"])[:6]
+    cooling = sorted([r for r in rows if r["delta"] < 0 and r["previous"] > 0], key=lambda r: r["delta"])[:6]
+    return {"rows": rows[:20], "rising": rising, "cooling": cooling,
+            "total_companies": len(rows)}
+
+
 class SiteGenerator:
     def __init__(self, settings: Settings, db: Database):
         self.settings = settings
@@ -162,6 +356,7 @@ class SiteGenerator:
         # Single source of truth for page links in every template.
         self.templates.globals["page_url"] = page_url
         self.templates.globals["entity_path"] = entity_path
+        self.templates.globals["sitemap_priority"] = sitemap_priority
 
     def generate(self) -> int:
         # Read once: this single flag decides whether product dossiers exist at
@@ -180,6 +375,7 @@ class SiteGenerator:
         if publish_products:
             (self.out / "products").mkdir(parents=True, exist_ok=True)
         (self.out / "briefs").mkdir(parents=True, exist_ok=True)
+        (self.out / "data").mkdir(parents=True, exist_ok=True)
         # Copy persistent original images into the published site after the wipe.
         image_src = self.settings.db_path.parent / "images"
         if image_src.exists():
@@ -352,6 +548,31 @@ class SiteGenerator:
                 "co_occurring": co_occurring,
             }
 
+        # ---- Deep dives: computed before the homepage so the analysis can lead ----
+        key_to_entity = {e.key: e for e in entities}
+        from ..pipeline.entities import BLOCKLIST
+        from ..pipeline.briefs import STOP_ENTITY_NAMES
+        brief_entities = [
+            (b, key_to_entity[b.entity_key])
+            for b in briefs
+            if b.entity_key in key_to_entity and b.body
+            and b.entity_key.lower() not in BLOCKLIST
+            and b.entity_key.lower() not in STOP_ENTITY_NAMES
+        ]
+        brief_entities.sort(key=lambda x: x[0].generated_at or datetime.min, reverse=True)
+        analysis = [
+            {
+                "slug": ent.slug,
+                "name": ent.name,
+                "title": brief.title,
+                "verdict": _first_paragraph(brief.body),
+                "count": entity_stats[ent.id]["count"],
+                "updated": brief.generated_at,
+            }
+            for brief, ent in brief_entities
+        ]
+        brief_by_entity = {ent.key: ent.slug for _, ent in brief_entities}
+
         # ---- Ranking transparency: why the lead story leads ----
         def lead_reason(ev: Event) -> str:
             linked = entities_by_event.get(ev.id, [])
@@ -366,6 +587,26 @@ class SiteGenerator:
         # homepage hero needs a visual anchor. Fall back to newest if none.
         featured = next((e for e in events[:40] if e.image_path), None) or (events[0] if events else None)
         why_lead = lead_reason(featured) if featured else ""
+
+        # ---- Data pages ------------------------------------------------------
+        # Two numbers a news feed cannot give you: how the money is trending and
+        # which companies are gaining or losing coverage. Both are computed from
+        # the archive every build and are the only pages a competitor cannot
+        # copy by rewriting our headlines.
+        now_naive = now.replace(tzinfo=None)
+        funding = _funding_context(events, entities_by_event, now_naive)
+        coverage = _coverage_context(events, entities, events_by_entity, now_naive)
+
+        # ---- Which dispatches are indexable ----------------------------------
+        # A dispatch whose only editorial line is category filler is a thin page:
+        # it stays reachable (it is linked from its dossier) but is kept out of
+        # the index and out of the sitemap, so search and ad review see the
+        # analysis and data pages rather than hundreds of restatements.
+        from ..pipeline.rewrite import is_boilerplate_note
+        noindex_ids = {
+            e.id for e in events if is_boilerplate_note(e.editor_note or e.so_what)
+        }
+        indexable_events = [e for e in events if e.id not in noindex_ids]
 
         # ---- Trend data for the trends page ----
         now_naive = now.replace(tzinfo=None)
@@ -421,14 +662,17 @@ class SiteGenerator:
             "site": self.settings.site,
             "site_url": self.settings.site_url.rstrip("/"),
             "adsense": self.settings.adsense,
+            "monetization": self.settings.monetization or {},
             "nav": self.settings.navigation or self.settings.site.get("navigation", []),
             "updated": now.strftime("%B %d, %Y"),
         }
 
-        # Homepage / daily digest
+        # Homepage — analysis first, the wire second. A reader (and a reviewer)
+        # should meet an argument on arrival, not a list of restated headlines.
         self._write("index.html", "index.html", {
             **base_ctx,
             "events": events[:80],
+            "analysis": analysis[:4],
             "featured": featured,
             "why_lead": why_lead,
             "featured_coverage": _coverage_count(featured, entities_by_event, events_by_entity) if featured else 0,
@@ -436,6 +680,8 @@ class SiteGenerator:
             "trending": trending,
             "categories": category_counts.most_common(),
             "this_week": this_week,
+            "funding": funding,
+            "coverage": coverage,
             "search_json": json.dumps(search_index, ensure_ascii=False),
         })
 
@@ -447,11 +693,19 @@ class SiteGenerator:
                 for other in events_by_entity.get(ent.id, []):
                     if other.id != ev.id:
                         related[other.id] = other
+            # Send the reader from a dispatch into the argument built on top of
+            # it. This is the internal link that makes deep pages rank instead
+            # of sitting orphaned behind the homepage.
+            deep_slug = next(
+                (brief_by_entity[e.key] for e in linked if e.key in brief_by_entity), None
+            )
             self._write(f"events/{ev.id}.html", "event.html", {
                 **base_ctx,
                 "event": ev,
                 "entities": [x for x in linked if has_page(x.id)],
                 "related": list(related.values())[:6],
+                "noindex": ev.id in noindex_ids,
+                "deep_slug": deep_slug,
                 "jsonld": _event_jsonld(ev, self.settings),
             })
 
@@ -473,17 +727,8 @@ class SiteGenerator:
             })
 
         # Deep-dive brief pages — original analysis, the highest-value asset.
-        key_to_entity = {e.key: e for e in entities}
-        from ..pipeline.entities import BLOCKLIST
-        from ..pipeline.briefs import STOP_ENTITY_NAMES
-        brief_entities = [
-            (b, key_to_entity[b.entity_key])
-            for b in briefs
-            if b.entity_key in key_to_entity and b.body
-            and b.entity_key.lower() not in BLOCKLIST
-            and b.entity_key.lower() not in STOP_ENTITY_NAMES
-        ]
-        brief_entities.sort(key=lambda x: x[0].generated_at or datetime.min, reverse=True)
+        # `brief_entities` and `analysis` were computed before the homepage so
+        # the analysis block could lead it; nothing is recomputed here.
         brief_links = [
             {"slug": ent.slug, "name": ent.name, "count": entity_stats[ent.id]["count"]}
             for _, ent in brief_entities
@@ -534,6 +779,39 @@ class SiteGenerator:
             "month_label": month_start.strftime("%B %Y"),
         })
 
+        # Data pages — the numbers a headline feed cannot give a reader.
+        data_note = (self.settings.monetization or {}).get("data_note", "")
+        self._write("data/index.html", "data_hub.html", {
+            **base_ctx,
+            "funding": funding,
+            "coverage": coverage,
+            "total": len(events),
+            "source_counts": source_counts,
+            "data_note": data_note,
+        })
+        self._write("data/funding/index.html", "data_funding.html", {
+            **base_ctx,
+            "funding": funding,
+            "data_note": data_note,
+            "jsonld": _dataset_jsonld(
+                "AI financing rounds tracked by month",
+                "Monthly count and headline value of AI financing events in the Signal Desk archive.",
+                self.settings,
+                "data/funding",
+            ),
+        })
+        self._write("data/coverage/index.html", "data_coverage.html", {
+            **base_ctx,
+            "coverage": coverage,
+            "data_note": data_note,
+            "jsonld": _dataset_jsonld(
+                "AI company coverage velocity",
+                "Dispatches per company in the last 30 days against the previous 30, from the Signal Desk archive.",
+                self.settings,
+                "data/coverage",
+            ),
+        })
+
         # Static transparency pages
         for slug, page in STATIC_PAGES.items():
             self._write(f"{slug}/index.html", "page.html", {**base_ctx, "page": page})
@@ -545,14 +823,22 @@ class SiteGenerator:
         self._write("404.html", "404.html", {**base_ctx, "show_canonical": False})
         _write_feeds(self.out, self.settings.site_url, events, self.settings.site)
 
-        # Sitemap & robots
-        urls = ["/", "/trending/", "/briefs/"] + [p["path"] for p in STATIC_PAGES.values()]
-        urls += [page_url("events", e.id) for e in events]
+        # ads.txt — required by AdSense before it will serve on a domain, and
+        # the first thing an ad buyer's crawler asks for.
+        ads_line = ads_txt_line(self.settings.adsense or {})
+        if ads_line:
+            (self.out / "ads.txt").write_text(ads_line, encoding="utf-8")
+
+        # Sitemap & robots. Only indexable dispatches are listed: a URL that is
+        # noindex must never appear in the sitemap, or the two signals fight.
+        urls = ["/", "/briefs/", "/data/", "/data/funding/", "/data/coverage/", "/trending/"]
+        urls += [p["path"] for p in STATIC_PAGES.values()]
         urls += [page_url("briefs", ent.slug) for _, ent in brief_entities]
         for e in entities:
             if not has_page(e.id):
                 continue
             urls.append(entity_path(e))
+        urls += [page_url("events", e.id) for e in indexable_events]
         xml = self.templates.get_template("sitemap.xml").render(
             site_url=self.settings.site_url.rstrip("/"),
             urls=urls,
@@ -617,6 +903,21 @@ def _entity_jsonld(ent: Entity, settings: Settings) -> str:
         "@type": "ProfilePage" if ent.kind == "person" else "CollectionPage",
         "name": ent.name,
         "description": ent.description,
+    }
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _dataset_jsonld(name: str, description: str, settings: Settings, rel: str) -> str:
+    """Dataset markup: the honest signal for a page that publishes counts."""
+    data = {
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": name,
+        "description": description,
+        "creator": {"@type": "Organization", "name": settings.site.get("name", "")},
+        "isAccessibleForFree": True,
+        "url": f"{settings.site_url.rstrip('/')}/{rel.strip('/')}",
+        "temporalCoverage": datetime.utcnow().strftime("%Y-%m"),
     }
     return json.dumps(data, ensure_ascii=False)
 

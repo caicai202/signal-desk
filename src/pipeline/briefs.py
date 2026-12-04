@@ -31,18 +31,37 @@ Entity: {name} ({kind})
 This archive has {count} discrete events about this entity. Below are their
 headlines and our editors' one-line judgments.
 
-Write a 800-1200 word original analysis in plain English with:
-1. An opening that states the single most important thing to understand about
-   {name} right now — a judgment, not a summary.
-2. Three to five short sections with plain-text headings on separate lines,
-   each tracing a theme visible in the events (e.g. capital, competition,
-   regulatory exposure, product strategy). Use the actual facts listed.
-3. A closing "What to watch" section naming the specific signals that would
-   change the conclusion.
+The page has to earn a search visit on its own: a reader arriving from Google
+should get an argument they cannot assemble by reading the dispatches one by one.
 
-Rules: use concrete numbers and dates where provided. Do not invent facts.
-Do not use marketing language or filler. Write like an analyst, not a press
-release. No bullet lists — flowing paragraphs under headings.
+Write a 1100-1500 word original analysis in plain English with:
+1. An opening paragraph that states the single most important thing to
+   understand about {name} right now — a falsifiable judgment, carrying at
+   least one concrete number or date from the events. Not a summary of what
+   happened, and never a sentence that would still be true of another company.
+2. Four to six short sections with plain-text headings on separate lines, each
+   tracing a theme visible in the events (capital, competition, regulatory
+   exposure, product strategy, distribution, cost structure). Every claim must
+   be traceable to a listed event or to arithmetic on them.
+3. A closing "What to watch" section naming two or three specific, checkable
+   signals — a filing, a number in an earnings report, a ruling, a hiring
+   pattern — that would change the conclusion above.
+
+Rules:
+- Open on the claim itself. Never use meta-framing such as "the single most
+  important thing to understand is", "this analysis will show" or "in this
+  piece" — those sentences are about the essay, not the company, and they read
+  as machine-written.
+- Use concrete numbers, dates and named parties from the EVENTS list. Do not
+  invent facts, quotes or figures that are not derivable from them.
+- Synthesize; do not walk the events in order. One event per paragraph is a
+  summary, not analysis.
+- Write like an analyst with a position, not a press release. No marketing
+  language, no filler, no "remains a key signal" / "highlights the importance".
+- No bullet lists — flowing paragraphs under headings.
+- The title must be the judgment itself, under 90 characters, not a label
+  like "Nvidia: an overview". Example: "Nvidia's risk has moved from demand
+  to Washington — and to one person."
 
 EVENTS:
 {events}
@@ -51,9 +70,9 @@ Return ONLY valid JSON: {{"title": "...", "body": "..."}}
 Use \\n for paragraph breaks and \\n\\n before each heading.
 """
 
-MIN_EVENTS = 4          # only brief entities with enough substance
+MIN_EVENTS = 3          # only brief entities with enough substance
 REGEN_THRESHOLD = 3     # regenerate after this many new events
-MAX_ENTITIES = 8        # cap per run to control cost
+MAX_ENTITIES = 12       # cap per run to control cost
 
 # Names that are real entities but too vague to anchor a deep dive, or are
 # news outlets mentioned as the reporter rather than the subject of events.
@@ -64,6 +83,14 @@ STOP_ENTITY_NAMES = {
     "globe", "mail", "post", "times", "news", "daily", "journal",
 }
 
+
+# Topics are allowed to anchor a deep dive (chips, AI regulation, data centers
+# are exactly the long-tail queries worth owning) — except for the ones whose
+# name is a category rather than a subject. A "funding" brief argues nothing.
+GENERIC_TOPIC_KEYS = {
+    "funding", "ai", "tech", "technology", "business", "policy", "startups",
+    "venture", "regulation", "markets", "industry",
+}
 
 class BriefGenerator:
     def __init__(self, settings: Settings, db: Database):
@@ -131,14 +158,22 @@ class BriefGenerator:
         from .entities import BLOCKLIST
 
         id_to_entity = {e.id: e for e in entities}
+
+        def _briefable(ent: Entity, evs: list[Event]) -> bool:
+            key = ent.key.lower()
+            if len(evs) < MIN_EVENTS:
+                return False
+            if key in BLOCKLIST or key in STOP_ENTITY_NAMES:
+                return False
+            if ent.kind in ("company", "person"):
+                return True
+            # Topics: real subjects only, never a category noun.
+            return ent.kind == "topic" and key not in GENERIC_TOPIC_KEYS
+
         candidates = [
             (id_to_entity[eid], evs)
             for eid, evs in by_entity.items()
-            if eid in id_to_entity
-            and id_to_entity[eid].kind in ("company", "person")
-            and id_to_entity[eid].key.lower() not in BLOCKLIST
-            and id_to_entity[eid].key.lower() not in STOP_ENTITY_NAMES
-            and len(evs) >= MIN_EVENTS
+            if eid in id_to_entity and _briefable(id_to_entity[eid], evs)
         ]
         candidates.sort(key=lambda x: len(x[1]), reverse=True)
         candidates = candidates[:MAX_ENTITIES]

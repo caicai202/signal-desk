@@ -1,0 +1,14 @@
+{% set nl = (monetization.get('newsletter', {}) if monetization else {}) %}
+{% if nl.get('enabled') and nl.get('action') %}
+<div class="nl">
+<div>
+<h3>The daily brief</h3>
+<p>{{ nl.get('blurb', 'One email each weekday.') }}</p>
+</div>
+<form action="{{ nl.get('action') }}" method="post" target="_blank" rel="noopener">
+<input type="email" name="email" required placeholder="{{ nl.get('placeholder', 'you@company.com') }}" aria-label="Email address">
+<button type="submit">Subscribe</button>
+<p class="fine">{{ nl.get('privacy_note', '') }}{% if nl.get('provider') %} Powered by {{ nl.get('provider') }}.{% endif %}</p>
+</form>
+</div>
+{% endif %}

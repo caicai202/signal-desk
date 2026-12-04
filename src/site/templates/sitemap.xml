@@ -5,7 +5,7 @@
     <loc>{{ site_url }}{{ path }}</loc>
     <lastmod>{{ lastmod }}</lastmod>
     <changefreq>{% if path == '/' %}daily{% else %}weekly{% endif %}</changefreq>
-    <priority>{% if path == '/' %}1.0{% else %}0.7{% endif %}</priority>
+    <priority>{{ sitemap_priority(path) }}</priority>
   </url>
 {% endfor %}
 </urlset>

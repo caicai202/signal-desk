@@ -12,7 +12,7 @@ from ..storage import Database, Event, EventEntity
 from .entities import EntityExtractor
 from .fetch import FetchReport, dedupe, fetch_all
 from .filter import filter_items
-from .rewrite import rewrite_item
+from .rewrite import is_boilerplate_note, rewrite_item
 
 
 @dataclass
@@ -22,12 +22,14 @@ class RunReport:
     published: int
     entities_linked: int
     filtered_out: int = 0
+    held_back: int = 0
 
     def summary(self) -> str:
         return (
             f"{self.fetch.summary()} · {self.filtered_out} filtered · "
             f"{self.new_events} new events · {self.published} published · "
             f"{self.entities_linked} entity links"
+            + (f" · {self.held_back} held for judgment" if self.held_back else "")
         )
 
 
@@ -92,7 +94,13 @@ def run_pipeline(
                 rewrites[event_id] = rewrite
 
     published = 0
+    held_back = 0
     links = 0
+    # Only publish an event when the editorial line is story-specific. The
+    # offline composer's category frames are the low-value pattern search and
+    # ad reviewers penalise, so those rows stay in the draft queue instead of
+    # shipping as thin pages. A hand-written note always satisfies the gate.
+    require_judgment = bool((settings.publishing or {}).get("require_judgment", False))
     for row in snapshot:
         mentions = mentions_by_event.get(row["id"], [])
         entity_ids = [getattr(m, "db_id", None) for m in mentions]
@@ -115,12 +123,16 @@ def run_pipeline(
                         links += 1
                 if rewrite:
                     note = row["editor_note"] or ""
+                    judgment = note or rewrite.so_what
                     event.rewritten = rewrite.body
-                    event.so_what = note or rewrite.so_what
+                    event.so_what = rewrite.so_what
                     if note:
                         event.editor_note = note
-                    event.status = "published"
-                    published += 1
+                    if require_judgment and is_boilerplate_note(judgment):
+                        held_back += 1
+                    else:
+                        event.status = "published"
+                        published += 1
             s.commit()
 
     return RunReport(
@@ -129,4 +141,5 @@ def run_pipeline(
         published=published,
         entities_linked=links,
         filtered_out=filtered_out,
+        held_back=held_back,
     )

@@ -244,3 +244,34 @@ python cleanup_db.py data/signals.db --apply
 清库后用 tier1 配置重跑：4/12 源成功、70 条采集 → 65 条 LLM 重写发布、56 张原图、98 个页面（断链 0）。失败的 7 个 Google News 源和 VentureBeat 429 都是本地代理/限流问题，GitHub Actions 上会恢复。
 
 之前的记录（2026-11-27）：20 源中 11 成功、240 条事件、57 秒。
+
+## 变现改造：从资讯流改成判断型数据库（2026-12-04）
+
+问题不是"能不能挂 AdSense"，而是页面本身值不值得挂。改之前的状态：90 个事件页每页 370–400 词、全是同一条新闻的改写，真正有判断的只有 10 篇 briefs（占 8%）。AdSense 评审对这类页面的定性是 thin / low-value，而这套定性一旦落到站级，损伤的是整站排名，不只是广告被拒。
+
+改造遵循一条原则：**事件流是原料，分析页和数据页才是产品。** 具体落地：
+
+| 层 | 改动 | 位置 |
+|---|---|---|
+| 信息架构 | 导航首项改为 Analysis；首页首屏是 deep dive（判断句标题 + verdict 首段），事件 lead 降为 "The lead dispatch" | `config/site.yaml`、`index.html` |
+| 发布门禁 | `publishing.require_judgment`：离线兜底引擎产出的条目只有类别套话，一律不发布，留在 draft 队列 | `run.py`、`rewrite.py` |
+| 页面权重 | 锅炉话事件页输出 `noindex,follow`，且不进 sitemap；sitemap 优先级分层（首页 1.0 / briefs 0.9 / data 0.8 / 实体 0.6 / 事件 0.4） | `generator.py`、`sitemap.xml` |
+| 数据资产 | 新增 `/data/`、`/data/funding/`（月度融资额与笔数、最大轮次）、`/data/coverage/`（公司 30 天 vs 前 30 天报道频次） | `generator.py` + 三个新模板 |
+| E-E-A-T | 新增 `/methodology/`：来源、剔除规则、AI 使用披露、数字口径、更正、独立性与赞助披露 | `STATIC_PAGES` |
+| 广告就绪 | 真实 publisher ID 时自动生成 `ads.txt`；占位 ID 时**不**生成（假的授权文件比没有更糟） | `ads_txt_line()` |
+| 第二变现腿 | `monetization.newsletter` / `monetization.sponsor`：配了表单 action 就渲染真实订阅框，没配就回退到 RSS；brief 页带赞助位 | `_newsletter.html`、`brief.html` |
+| 内链 | 每条事件页指向其所属实体的 deep dive（"The bigger picture"），把事件页的权重导向分析页 | `event.html`、`deep_slug` |
+
+briefs 生成同时扩容：门槛 4→3 条事件、每轮上限 8→12 篇、篇幅 800–1200→1100–1500 词，并要求开头是可证伪的判断（带数字）、结尾给出可核查的观察信号；topic 也能锚定 deep dive（`chips`、`AI regulation`），但"funding"这类纯类别词被排除。
+
+验证（本地库 65 事件 / 7 briefs）：
+
+```bash
+python -m unittest discover -s tests        # 185 项全绿（新增 31 项 tests/test_monetization.py）
+python verify_urls.py --out <dir> --site-url https://sift.ccwu.cc   # 7 项检查，仅剩 1 项既有问题
+```
+
+唯一未通过项是本地库里 `Musk` 仍被当成公司（`/companies/musk` 返回 200），属既有数据问题：`cleanup_db.py` 的 dry-run 已把它列在 kind 修正队列（company → person），CI 每日跑 `--apply` 后会消失，不是本次改动引入。
+
+**还没做、需要人工决策的**：真实 AdSense publisher ID 与广告位、newsletter 服务商（Buttondown / beehiiv / MailerLite）的表单 action、EEA/UK 流量的同意管理平台（Google 认证 CMP，AdSense 对欧洲流量强制要求）。这三项都无法用代码替代。
+

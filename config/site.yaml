@@ -5,13 +5,19 @@ site:
     A searchable record of deals, launches, people and policy in the AI industry.
     Updated daily, organized by company and topic.
   language: en-US
-  url: https://signaldesk.example.com
+  # Real origin. The SITE_URL environment variable still wins at build time
+  # (GitHub Actions sets it to the Pages/custom domain), but the fallback must
+  # be the live site: canonical, sitemap and og:url are all derived from it.
+  url: https://sift.ccwu.cc
   author: Signal Desk Research
 
+# Analysis is the product; the event feed is the raw material behind it.
+# Order matters: the first two entries are the pages a first-time reader — and
+# an ad reviewer — should judge the site by.
 navigation:
-  - {label: Latest, path: /}
   - {label: Analysis, path: /briefs/}
-  - {label: Trends, path: /trending/}
+  - {label: Latest, path: /}
+  - {label: Data, path: /data/}
   - {label: Companies, path: /companies/}
   - {label: Topics, path: /topics/}
 
@@ -26,6 +32,35 @@ adsense:
     after_article: 0
     sidebar: 0
     in_feed: 0
+
+# Second revenue leg. AdSense is the floor; the audience (AI-industry buyers)
+# is worth more as subscribers and sponsors than as impressions.
+# Newsletter: paste the provider's *form action* URL (Buttondown, MailerLite,
+# beehiiv, ConvertKit all expose one). While `enabled` is false or `action` is
+# blank the site falls back to the RSS call-to-action — never a dead form.
+monetization:
+  newsletter:
+    enabled: false
+    provider: ""
+    action: ""
+    placeholder: "you@company.com"
+    blurb: "One email each weekday: what actually changed in AI business, and why."
+    privacy_note: "No spam, no list rental, unsubscribe in one click."
+  sponsor:
+    enabled: false
+    label: "This deep dive is supported by"
+    text: ""
+    url: ""
+  # Shown on data pages so a reader can verify the numbers before citing them.
+  data_note: >-
+    Counts come from the tracked archive; each row links to the dispatches behind
+    it. Recalculated on every build.
+
+# Publication gates. `require_judgment` refuses to publish an event whose only
+# editorial line is category boilerplate ("remains a key signal of investor
+# appetite"). Those rows stay in the draft queue.
+publishing:
+  require_judgment: true
 
 # Entity gazetteer: known companies / people / topics to link events to.
 # Extraction also discovers unknown entities automatically.

@@ -13,14 +13,38 @@
 <div class="kicker-plain">{{ updated }}</div>
 <h1 style="margin-top:6px">{{ site.tagline }}</h1>
 <p class="lede" style="margin:8px 0 0">{{ site.description }}</p>
-<div class="statline"><b>{{ total }}</b> events in the archive &nbsp;·&nbsp; <b>{{ this_week }}</b> filed this week &nbsp;·&nbsp; updated every day</div>
+<div class="statline"><b>{{ total }}</b> events in the archive &nbsp;·&nbsp; <b>{{ this_week }}</b> filed this week &nbsp;·&nbsp; <a href="/data/" style="color:var(--link);font-weight:600">see the numbers →</a></div>
 </div>
+
+{% if analysis %}
+<div class="analysis-block">
+<div class="kicker-plain" style="margin-bottom:2px">Latest analysis</div>
+{% set lead = analysis[0] %}
+<article class="analysis-lead">
+<div class="kicker">{{ lead.name }}</div>
+<h2><a href="{{ page_url('briefs', lead.slug) }}">{{ lead.title }}</a></h2>
+<p class="verdict">{{ lead.verdict|truncate(260) }}</p>
+<div class="byline">Synthesized from {{ lead.count }} tracked events &nbsp;·&nbsp; <a href="{{ page_url('briefs', lead.slug) }}" style="color:var(--link);font-weight:600">Read the deep dive →</a></div>
+</article>
+{% if analysis|length > 1 %}
+<div class="analysis-trio">
+{% for a in analysis[1:4] %}
+<article>
+<div class="kicker-plain">{{ a.name }}</div>
+<h3><a href="{{ page_url('briefs', a.slug) }}">{{ a.title }}</a></h3>
+<p>{{ a.count }} events tracked</p>
+</article>
+{% endfor %}
+</div>
+{% endif %}
+</div>
+{% endif %}
 
 {% if featured %}
 <a href="{{ page_url('events', featured.id) }}" class="lead" style="display:block">
 {% if featured.image_path %}<img class="lead-image" src="{{ featured.image_path }}" alt="" loading="eager">{% endif %}
 <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:14px">
-<div class="kicker">The lead</div>
+<div class="kicker-plain">The lead dispatch</div>
 <span class="why">Why: {{ why_lead }}</span>
 <span class="why">{{ featured_coverage }} outlets on this company</span>
 </div>
@@ -31,12 +55,46 @@
 </a>
 {% endif %}
 
+{% include "_newsletter.html" %}
+{% if not (monetization and monetization.get('newsletter', {}).get('enabled') and monetization.get('newsletter', {}).get('action')) %}
 <div class="subscribe">
 <div>
 <h3>Follow the wire.</h3>
 <p>Every dispatch in your feed reader. No account, no inbox clutter.</p>
 </div>
 <a class="btn" href="/feed.xml" style="margin-left:auto">Subscribe via RSS →</a>
+</div>
+{% endif %}
+
+<div class="section-head" style="display:flex;align-items:baseline;gap:14px;margin:26px 0 10px">
+<h2 style="margin:0">By the numbers</h2>
+<span class="kicker-plain">counted from the archive, not estimated</span>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;border-top:2px solid var(--ink);padding-top:14px;margin-bottom:30px">
+<div>
+<div class="kicker" style="margin-bottom:6px">Financing, by month</div>
+{% set fmax = funding.max_total or 1 %}
+<div class="spark" style="height:86px">
+{% for m in funding.series %}
+<div class="{% if loop.last %}last{% endif %}" style="height:{{ ((m.total / fmax * 78)|round|int) if m.total else 2 }}px" title="{{ m.label }}: ${{ m.total|round|int }}M across {{ m.count }} rounds"></div>
+{% endfor %}
+</div>
+<div class="spark-x">
+{% for m in funding.series %}<div>{{ m.label }}</div>{% endfor %}
+</div>
+<p style="font-size:11.5px;color:var(--muted);margin:8px 0 0"><b style="color:var(--ink2)">{{ funding.total_rounds }}</b> priced rounds tracked, <b style="color:var(--ink2)">${{ (funding.total_usd / 1000)|round(1) }}B</b> headline value. <a href="/data/funding/" style="color:var(--link);font-weight:600">Full table →</a></p>
+</div>
+<div>
+<div class="kicker" style="margin-bottom:6px">Coverage velocity, last 30 days</div>
+{% for r in coverage.rising[:4] %}
+<a href="{{ entity_path(r.entity) }}" style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line2);font-size:12.5px">
+<span style="font-weight:600">{{ r.entity.name }}</span>
+<span style="color:var(--muted);font-size:11px">{{ r.previous }} → {{ r.recent }} dispatches</span>
+</a>
+{% endfor %}
+{% if not coverage.rising %}<p style="font-size:11.5px;color:var(--muted);margin:6px 0 0">Not enough history yet.</p>{% endif %}
+<p style="font-size:11.5px;color:var(--muted);margin:8px 0 0">Who is gaining attention, not just who is loud. <a href="/data/coverage/" style="color:var(--link);font-weight:600">Full table →</a></p>
+</div>
 </div>
 
 <div class="section-head" style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">
@@ -85,7 +143,7 @@
 <div class="side-block">
 <div class="kicker-plain" style="margin-bottom:6px">Most tracked</div>
 {% for ent,count in trending %}
-<a class="side-link" href="{{ page_url('companies', ent.slug) }}"><span>{{ ent.name }}</span><span class="num">{{ count }}</span></a>
+<a class="side-link" href="{{ entity_path(ent) }}"><span>{{ ent.name }}</span><span class="num">{{ count }}</span></a>
 {% endfor %}
 <div style="margin-top:10px"><a href="/companies/" style="font-size:11px;color:var(--link);font-weight:600">All companies →</a></div>
 </div>
@@ -93,8 +151,8 @@
 {% set placement = 'sidebar' %}{% include "_ad.html" %}
 <div class="side-block">
 <div class="kicker-plain" style="margin-bottom:6px">About this site</div>
-<p style="font-size:11.5px;color:var(--ink2);margin:0;line-height:1.6">A running record of the AI business — deals, launches, people and policy. Each story is filed under the companies and topics behind it.</p>
-<p style="font-size:10.5px;color:var(--muted);margin:9px 0 0">Edited by Signal Desk.</p>
+<p style="font-size:11.5px;color:var(--ink2);margin:0;line-height:1.6">A running record of the AI business — deals, launches, people and policy — with original analysis on top of it. Each story is filed under the companies and topics behind it.</p>
+<p style="font-size:10.5px;color:var(--muted);margin:9px 0 0">Edited by Signal Desk. <a href="/methodology/" style="color:var(--link)">How it is built →</a></p>
 </div>
 </div>
 </aside>
