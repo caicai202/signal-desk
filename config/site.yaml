@@ -26,8 +26,10 @@ navigation:
 # The optional slots pin specific ad units to fixed positions; leave them at 0
 # until you have created matching units in the AdSense console.
 adsense:
-  publisher_id: ca-pub-0000000000000000
-  enabled: false
+  # Real ID comes from ADSENSE_PUB_ID (CI secret / local .env); the placeholder
+  # here is the "no account wired yet" state and suppresses every ad slot.
+  publisher_id: ca-pub-6929142776860932
+  enabled: true
   slots:
     after_article: 0
     sidebar: 0
