@@ -55,6 +55,14 @@ class TestAdsTxt(unittest.TestCase):
         self.assertEqual(
             line, "google.com, pub-999, DIRECT, f08c47fec0942fa0\n")
 
+    def test_placeholder_env_does_not_shadow_configured_id(self):
+        """A CI secret left at the default must not strip ads.txt from the repo."""
+        from src.config import _is_placeholder_pub
+
+        self.assertTrue(_is_placeholder_pub("ca-pub-0000000000000000"))
+        self.assertTrue(_is_placeholder_pub("pub-0000000000000000"))
+        self.assertFalse(_is_placeholder_pub(REAL_PUBLISHER))
+
 
 class TestSitemapPriority(unittest.TestCase):
     def test_analysis_outranks_dispatches(self):

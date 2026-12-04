@@ -11,6 +11,15 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 
 
+PLACEHOLDER_PUB = "ca-pub-0000000000000000"
+
+
+def _is_placeholder_pub(value: str) -> bool:
+    """True for the "no account wired yet" ID, whatever the prefix."""
+    bare = value[len("ca-"):] if value.startswith("ca-") else value
+    return bare == PLACEHOLDER_PUB[len("ca-"):] or "0000000000000000" in bare
+
+
 @dataclass
 class Settings:
     root: Path = ROOT
@@ -46,8 +55,13 @@ class Settings:
         # the repository. CI passes it as ADSENSE_PUB_ID; a local .env may do
         # the same. YAML keeps the placeholder so a clone without the secret
         # cannot emit an ads.txt that claims inventory it does not own.
+        #
+        # A placeholder in the environment is not an instruction: it is the
+        # default a CI secret inherits when nobody set one. Letting it win would
+        # quietly strip ads.txt from a repo that does carry the real ID, so the
+        # YAML value stays in charge until a real one appears.
         env_pub = os.getenv("ADSENSE_PUB_ID", "").strip()
-        if env_pub:
+        if env_pub and not _is_placeholder_pub(env_pub):
             adsense["publisher_id"] = env_pub
         return cls(
             site=site,
