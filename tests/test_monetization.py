@@ -150,7 +150,21 @@ class GeneratedSiteBase(unittest.TestCase):
                 published=now, status="published")
             s.add_all([judged, filler])
             s.flush()
-            for ev in (judged, filler):
+            # The dossier floor is five dispatches, so the fixture has to clear
+            # it. The extra three carry no judgment of their own and stay out of
+            # the index; they exist to make the entity publishable at all.
+            extra = [
+                Event(
+                    id=f"extra{i}", title=f"Nvidia supply note {i}",
+                    url=f"https://www.reuters.com/2026/12/01/nvidia-note-{i}/",
+                    summary="Supply note", so_what=CATEGORY_FRAME["venture"],
+                    source_name="Reuters", category="tech",
+                    published=now, status="published")
+                for i in (1, 2, 3)
+            ]
+            s.add_all(extra)
+            s.flush()
+            for ev in [judged, filler, *extra]:
                 s.add(EventEntity(event_id=ev.id, entity_id=ent.id))
             s.add(Brief(
                 entity_key="nvidia",

@@ -552,10 +552,12 @@ class SiteGenerator:
         # ---- Deep dives: computed before the homepage so the analysis can lead ----
         key_to_entity = {e.key: e for e in entities}
         from ..pipeline.entities import BLOCKLIST
-        from ..pipeline.briefs import STOP_ENTITY_NAMES
-        # A dossier publishes while its entity is publishable. Where the evidence
-        # is too thin to stand behind a 1,300-word argument, `dossiers.hold` in
-        # site.yaml withholds the deep dive only — the company page stays up.
+        from ..pipeline.briefs import MIN_EVENTS, STOP_ENTITY_NAMES
+        # The writing bar and the publishing bar are the same number. A dossier
+        # whose entity has since fallen below the floor keeps its body in the
+        # library but stops being served — otherwise an archive that lost
+        # dispatches would keep publishing an argument it can no longer support.
+        # `dossiers.hold` stays as the manual lever for editorial reasons.
         dossier_hold = {
             k.lower() for k in ((self.settings.dossiers or {}).get("hold") or {})
         }
@@ -566,6 +568,7 @@ class SiteGenerator:
             and b.entity_key.lower() not in BLOCKLIST
             and b.entity_key.lower() not in STOP_ENTITY_NAMES
             and b.entity_key.lower() not in dossier_hold
+            and entity_stats[key_to_entity[b.entity_key].id]["count"] >= MIN_EVENTS
         ]
         brief_entities.sort(key=lambda x: x[0].generated_at or datetime.min, reverse=True)
         analysis = [
@@ -733,6 +736,7 @@ class SiteGenerator:
                 "has_brief": any(
                     b.entity_key == ent.key and (b.body or "").strip()
                     and b.entity_key.lower() not in dossier_hold
+                    and entity_stats[ent.id]["count"] >= MIN_EVENTS
                     for b in briefs
                 ),
                 "jsonld": _entity_jsonld(ent, self.settings),

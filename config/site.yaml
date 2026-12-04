@@ -187,9 +187,8 @@ entity_rules:
 # dispatches behind it. The company page stays up; only the deep dive waits.
 # Delete a line once the entity clears five events and rebuild.
 dossiers:
-  hold:
-    google: "Written on 4 dispatches; evidence floor is 5"
-    microsoft: "Written on 3 dispatches; evidence floor is 5"
-    tesla: "Written on 3 dispatches; evidence floor is 5"
-    baseten: "Written on 3 dispatches; evidence floor is 5"
-    megaspeed: "Written on 3 dispatches; evidence floor is 5"
+  # The five-dispatch floor is enforced in code (MIN_EVENTS), so an entity that
+  # gains or loses dispatches crosses it on its own. This list is the separate,
+  # manual lever: withhold a deep dive that passes the floor for editorial
+  # reasons — a legal complaint, a contested figure, a source withdrawal.
+  hold: {}
