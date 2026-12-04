@@ -17,8 +17,8 @@ import unittest
 from types import SimpleNamespace
 
 from src.pipeline.briefs import (
-    DUPLICATE_OVERLAP, MIN_WORDS, companion_for, is_duplicate_angle, jaccard,
-    needs_rebuild, strip_meta_framing, word_count,
+    DUPLICATE_OVERLAP, MIN_WORDS, companion_for, count_headings, is_duplicate_angle,
+    jaccard, looks_like_heading, needs_rebuild, strip_meta_framing, word_count,
 )
 
 
@@ -129,8 +129,14 @@ class TestNeedsRebuild(unittest.TestCase):
         return SimpleNamespace(body=body)
 
     def test_long_clean_body_is_kept(self):
-        body = " ".join(["chip"] * (MIN_WORDS + 50))
+        body = ("Where the money went\n\n" + " ".join(["chip"] * (MIN_WORDS + 50))
+                + "\n\nWhat to watch\n\n" + " ".join(["chip"] * 5)
+                + "\n\nThe credibility question\n\n" + " ".join(["chip"] * 5))
         self.assertFalse(needs_rebuild(self._brief(body)))
+
+    def test_flat_body_is_rebuilt_even_when_long(self):
+        body = " ".join(["chip"] * (MIN_WORDS + 50))
+        self.assertTrue(needs_rebuild(self._brief(body)))
 
     def test_short_body_is_rebuilt(self):
         body = " ".join(["chip"] * (MIN_WORDS - 10))
@@ -138,11 +144,43 @@ class TestNeedsRebuild(unittest.TestCase):
 
     def test_meta_opener_is_rebuilt_even_when_long(self):
         body = ("The most important thing to understand about Nvidia is that demand "
-                "is not the issue. " + " ".join(["chip"] * (MIN_WORDS + 50)))
+                "is not the issue. " + " ".join(["chip"] * (MIN_WORDS + 50))
+                + "\n\nWhat to watch\n\n" + " ".join(["chip"] * 5)
+                + "\n\nThe credibility question\n\n" + " ".join(["chip"] * 5))
         self.assertTrue(needs_rebuild(self._brief(body)))
 
     def test_empty_body_is_rebuilt(self):
         self.assertTrue(needs_rebuild(self._brief("")))
+
+
+class TestHeadings(unittest.TestCase):
+    """Structure the template can render: a head is a short line, no full stop."""
+
+    def test_short_line_without_period_is_a_heading(self):
+        self.assertTrue(looks_like_heading("Where the money went"))
+
+    def test_sentence_is_not_a_heading(self):
+        self.assertFalse(looks_like_heading("Nvidia lost China and kept spending anyway."))
+
+    def test_markdown_heading_and_bullet(self):
+        self.assertTrue(looks_like_heading("## What to watch"))
+        self.assertFalse(looks_like_heading("- Nvidia's China revenue"))
+
+    def test_count_headings_ignores_prose(self):
+        body = (
+            "Nvidia lost its second market in a single quarter. It kept spending.\n\n"
+            "Where the money went\n\n"
+            "The segment that carried 2025 is now a rounding error.\n\n"
+            "What to watch\n\n"
+            "A filing in January would settle it.\n\n"
+            "## The credibility question\n\n"
+            "Senators asked it twice."
+        )
+        self.assertEqual(count_headings(body), 3)
+
+    def test_flat_body_has_no_headings(self):
+        body = "\n\n".join(["This is a full sentence of prose."] * 6)
+        self.assertEqual(count_headings(body), 0)
 
 
 if __name__ == "__main__":

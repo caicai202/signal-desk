@@ -923,21 +923,24 @@ def _dataset_jsonld(name: str, description: str, settings: Settings, rel: str) -
 
 
 def _parse_brief_body(body: str) -> list[dict]:
-    """Turn generated text into heading/paragraph blocks for the template."""
+    """Turn generated text into heading/paragraph blocks for the template.
+
+    Heading detection is shared with the generation gate (briefs.py) so a line
+    the pipeline counts as a section head is the line that becomes an <h2>.
+    """
+    from ..pipeline.briefs import looks_like_heading
+
     blocks: list[dict] = []
     for chunk in re.split(r"\n\s*\n", body.strip()):
         text = chunk.strip()
         if not text:
             continue
-        # A heading is a short standalone line without terminal punctuation.
         lines = [l.strip() for l in text.split("\n") if l.strip()]
         for line in lines:
-            is_heading = (
-                len(line) < 70
-                and not line.endswith((".", "!", "?", ":", ";"))
-                and not line.startswith(("-", "*", "#"))
-            )
-            blocks.append({"kind": "h2" if is_heading else "p", "text": line})
+            if looks_like_heading(line):
+                blocks.append({"kind": "h2", "text": line.lstrip("#").strip()})
+            else:
+                blocks.append({"kind": "p", "text": line})
     return blocks
 
 

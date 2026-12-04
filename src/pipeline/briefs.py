@@ -71,6 +71,19 @@ Return ONLY valid JSON: {{"title": "...", "body": "..."}}
 Use \\n for paragraph breaks and \\n\\n before each heading.
 """
 
+# Fed in when the draft comes back as one continuous block. The spec asks for
+# sections; the model still occasionally hands back 15 paragraphs of prose,
+# which reads as a wall on a 1300-word page and gives search engines no
+# structure to work with.
+REHEAD_HINT = """
+
+The draft you just wrote has no section headings — it is {paragraphs} paragraphs
+of continuous prose. Rewrite it with the same argument and the same facts, but
+in sections: a standalone heading line of at most eight words, then two or
+three paragraphs under it. No trailing period on heading lines. Keep the
+opening verdict paragraph as it is. Return the full article again as JSON.
+"""
+
 # Second pass when the draft comes back short. Expansion has to add analysis,
 # not adjectives: the events are the only facts the model may use.
 EXPAND_HINT = """
@@ -99,6 +112,7 @@ MIN_EVENTS = 3          # only brief entities with enough substance
 REGEN_THRESHOLD = 3     # regenerate after this many new events
 MAX_ENTITIES = 12       # cap per run to control cost
 MIN_WORDS = 900         # below this the page cannot carry an argument
+MIN_HEADINGS = 3        # fewer section headings than this reads as one block
 # Two dossiers built on mostly the same dispatches are one page published
 # twice. A company and its CEO routinely trip this: the model writes the same
 # governance story under both names.
@@ -184,7 +198,35 @@ def needs_rebuild(brief) -> bool:
     body = getattr(brief, "body", "") or ""
     if word_count(body) < MIN_WORDS:
         return True
+    if count_headings(body) < MIN_HEADINGS:
+        return True
     return strip_meta_framing(body) != body
+
+
+def looks_like_heading(line: str) -> bool:
+    """A section heading as the template will render it.
+
+    Kept here so the generator and the brief gate agree: a line the gate counts
+    as a heading must be a line the page turns into an <h2>, otherwise the gate
+    guarantees structure that never appears.
+    """
+    text = line.strip()
+    if text.startswith("#"):
+        text = text.lstrip("#").strip()
+    if not text:
+        return False
+    if text.startswith(("-", "*", ">")):
+        return False
+    return len(text) < 70 and not text.endswith((".", "!", "?", ":", ";"))
+
+
+def count_headings(body: str) -> int:
+    """How many section headings a body carries."""
+    return sum(
+        1
+        for line in (body or "").splitlines()
+        if line.strip() and looks_like_heading(line)
+    )
 
 # Names that are real entities but too vague to anchor a deep dive, or are
 # news outlets mentioned as the reporter rather than the subject of events.
@@ -354,6 +396,18 @@ class BriefGenerator:
                     body = strip_meta_framing(expanded["body"])
                 if word_count(body) < MIN_WORDS:
                     result[f"{ent.key}:short"] = str(word_count(body))
+
+            # One structure pass: a 1300-word page with no section headings is a
+            # wall of text, and the template has nothing to hang an <h2> on.
+            if count_headings(body) < MIN_HEADINGS:
+                reheaded = self._call_llm(prompt + REHEAD_HINT.format(
+                    paragraphs=len([p for p in re.split(r"\n\s*\n", body) if p.strip()])
+                ))
+                if reheaded and count_headings(reheaded["body"]) > count_headings(body):
+                    title = reheaded.get("title") or title
+                    body = strip_meta_framing(reheaded["body"])
+                if count_headings(body) < MIN_HEADINGS:
+                    result[f"{ent.key}:flat"] = str(count_headings(body))
 
             with self.db.session() as s:
                 brief = s.get(Brief, ent.key)
