@@ -80,6 +80,40 @@ sources:
     tier: 1
 
   # --- Google News targeted queries (broad coverage of US/UK business press) ---
+  # --- Enterprise / infrastructure AI (added 2026-12-06) ---
+  # The archive's thin dossiers (Baseten, Snowflake) are companies the consumer
+  # AI press rarely writes about. These sources are where that coverage lives,
+  # so the entity can grow without anyone watering a page. VentureBeat's infra
+  # feed was tried too and dropped: VentureBeat answers 429 to this crawler
+  # often enough that a second endpoint from them only adds failure noise.
+  - id: siliconangle
+    name: SiliconANGLE
+    type: rss
+    url: https://siliconangle.com/feed/
+    category: ai
+    tier: 1
+
+  - id: infoq_ai
+    name: InfoQ AI/ML
+    type: rss
+    url: https://feed.infoq.com/ai-ml-data-eng/
+    category: tech
+    tier: 1
+
+  - id: gn_inference
+    name: AI inference and GPU clouds
+    type: google_news
+    query: 'AI inference OR "GPU cloud" OR "model serving" when:2d'
+    category: ai
+    tier: 1
+
+  - id: gn_enterprise_ai
+    name: Enterprise AI and data platforms
+    type: google_news
+    query: '"enterprise AI" OR "data cloud" OR "AI agents" when:2d'
+    category: enterprise
+    tier: 1
+
   - id: gn_ai_funding
     name: AI funding rounds
     type: google_news
