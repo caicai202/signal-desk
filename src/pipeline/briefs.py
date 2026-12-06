@@ -137,7 +137,12 @@ MIN_EVENTS = 5          # evidence floor: a dossier needs five dispatches to sta
 # than a week-old analysis. Twenty new dispatches is roughly a month at current
 # volume: the point where the argument is genuinely out of date.
 REGEN_THRESHOLD = 20
-MAX_ENTITIES = 12       # cap per run to control cost
+MAX_ENTITIES = 18       # cap per run to control cost
+
+# Raised from 12 on 2026-12-06: the archive now carries seventeen subjects with
+# five or more dispatches, and the twelfth-place cut was silently deciding which
+# of them never got an analysis page. Eighteen still bounds a run's cost while
+# leaving room for the archive to keep growing between raises.
 MIN_WORDS = 900         # below this the page cannot carry an argument
 MIN_HEADINGS = 3        # fewer section headings than this reads as one block
 # Two dossiers built on mostly the same dispatches are one page published
