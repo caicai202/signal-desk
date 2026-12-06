@@ -113,8 +113,30 @@ If the archive genuinely supports only one argument, open by naming the
 mechanism the companion leaves out, rather than repeating its conclusion.
 """
 
+# Fed in when a published dossier is being refreshed. The headline is the URL's
+# identity in search results and in every citation that already points here; a
+# rewrite that rephrases it turns a stable asset into a page that looks new every
+# month without being better.
+TITLE_LOCK_HINT = """
+
+This dossier is already published under this headline:
+
+"{previous_title}"
+
+Keep that headline word for word, and keep the argument it states, unless the
+dispatches now listed actually contradict it — in which case open the piece by
+naming the specific event that broke the old claim, and change the headline only
+as far as that event requires. Growth in the count of dispatches is not by
+itself a reason to move the thesis.
+"""
+
 MIN_EVENTS = 5          # evidence floor: a dossier needs five dispatches to stand
-REGEN_THRESHOLD = 3     # regenerate after this many new events
+# A published dossier is an argument, not a feed. It was being rebuilt every
+# morning because three new dispatches cleared the old bar, so the same URL
+# carried a different headline three days running — which is worse for search
+# than a week-old analysis. Twenty new dispatches is roughly a month at current
+# volume: the point where the argument is genuinely out of date.
+REGEN_THRESHOLD = 20
 MAX_ENTITIES = 12       # cap per run to control cost
 MIN_WORDS = 900         # below this the page cannot carry an argument
 MIN_HEADINGS = 3        # fewer section headings than this reads as one block
@@ -211,6 +233,21 @@ def companion_for(event_ids: set, accepted: list[tuple[str, set, str]]) -> tuple
             if best is None or overlap > best[0]:
                 best = (overlap, key, title)
     return (best[1], best[2]) if best else None
+
+
+def is_current(brief, event_count: int) -> bool:
+    """True when a stored dossier should be left exactly as it is.
+
+    Two questions, in this order: does the body still pass today's gates (a
+    broken page is rebuilt whenever it is found broken), and has the archive
+    moved enough to make the argument stale. Growth below REGEN_THRESHOLD is
+    news, not revision — the dispatches carry it, the dossier does not.
+    """
+    if brief is None or not getattr(brief, "event_count", 0):
+        return False
+    if needs_rebuild(brief):
+        return False
+    return event_count - brief.event_count < REGEN_THRESHOLD
 
 
 def needs_rebuild(brief) -> bool:
@@ -379,14 +416,12 @@ class BriefGenerator:
                 result[ent.key] = f"duplicate of {duplicate_of}"
                 continue
             old = existing.get(ent.key)
-            # Skip only when the page is both recent enough and still passing
-            # today's gates; a stale thin dossier gets rebuilt here.
-            if not force and old and old.event_count:
-                if (len(evs) - old.event_count < REGEN_THRESHOLD
-                        and not needs_rebuild(old)):
-                    result[ent.key] = "current"
-                    accepted.append((ent.key, ids, old.title or ent.name))
-                    continue
+            # Frozen while the archive has not moved much and the body still
+            # passes the gates; a stale thin dossier is rebuilt here instead.
+            if not force and is_current(old, len(evs)):
+                result[ent.key] = "current"
+                accepted.append((ent.key, ids, old.title or ent.name))
+                continue
 
             evs_sorted = sorted(evs, key=lambda e: e.published or datetime.min, reverse=True)
             lines = []
@@ -404,6 +439,9 @@ class BriefGenerator:
                 prompt += DIFFERENTIATE_HINT.format(
                     other_title=companion[1], other_key=companion[0], name=ent.name
                 )
+            # A refresh, not a first draft: hold the published headline.
+            if old and old.title and old.body:
+                prompt += TITLE_LOCK_HINT.format(previous_title=old.title)
             generated = self._call_llm(prompt)
             if not generated:
                 result[ent.key] = "failed"
@@ -436,6 +474,13 @@ class BriefGenerator:
                     result[f"{ent.key}:flat"] = str(count_headings(body))
 
             body = normalize_dates(body)
+
+            # The headline is held by instruction, not by force: a model that
+            # rephrases anyway is recorded rather than overruled, so a real
+            # thesis change stays possible and a cosmetic one is visible in the
+            # run report instead of silently resetting the page's identity.
+            if old and old.title and old.title.strip() != title.strip():
+                result[f"{ent.key}:retitled"] = title
 
             with self.db.session() as s:
                 brief = s.get(Brief, ent.key)
