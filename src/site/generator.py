@@ -80,6 +80,30 @@ STATIC_PAGES = {
             ]},
         ],
     },
+    "advertise": {
+        "path": "/advertise/",
+        "title": "Work with Signal Desk",
+        "kicker": "Advertising",
+        "lede": "Who reads this archive, what can be bought, and the three things that are not for sale.",
+        "sections": [
+            {"heading": "Who reads it", "paragraphs": [
+                "Signal Desk is read by people who track AI deals for a living: founder's-office and corporate-development teams, hardware and cloud procurement, and analysts who need a dated record of who launched, raised and shipped what. The audience is small and specific rather than large and general — that is the point of the site, and it is why an advertiser here is buying attention from people already looking for a supplier.",
+            ]},
+            {"heading": "What can be bought", "paragraphs": [
+                "<strong>Display advertising.</strong> Standard IAB placements served through Google AdSense, alongside the archive. Rates are set by the auction; no direct negotiation is needed and no insertion order is signed.",
+                "<strong>A labelled sponsor slot.</strong> One named sponsor per week on the dispatch index and the weekly brief, clearly marked as a sponsor and shown separately from the editorial list. Suited to a product whose buyer is the reader — inference capacity, data tooling, compliance and diligence software.",
+                "<strong>Dataset licensing.</strong> The event record — date, company, category, amount where parsed, and the publisher link for each entry — can be licensed as CSV for internal research. It is the same record that builds the public pages, not a separate feed.",
+            ]},
+            {"heading": "What is not for sale", "paragraphs": [
+                "Coverage. A sponsor cannot commission a dispatch, buy a place in an analysis, or have a story removed. The source list and the publish gate are the same for every event, sponsored or not.",
+                "A verdict. No payment changes a ranking, a headline, or the conclusion of an analysis page.",
+                "Reader data. There is no reader list to rent, and no first-party tracking to target against.",
+            ]},
+            {"heading": "How to start", "paragraphs": [
+                'Send the enquiry through the <a href="/contact/">contact page</a> with the format you are interested in and the dates you have in mind. Replies come within a few days; there is no rate card to download and no sales sequence after the first reply.',
+            ]},
+        ],
+    },
     "methodology": {
         "path": "/methodology/",
         "title": "How this archive is built",
