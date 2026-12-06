@@ -217,6 +217,9 @@ python cleanup_db.py data/signals.db --apply
 - **构建前对账**：`cleanup_db.py --apply` 幂等执行，干净库不写任何东西；失败只告警不阻断，渲染期门禁仍然兜底。
 - **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
 - **部署后清 CDN 缓存**：`scripts/purge_cache.py` 调用 Cloudflare Cache Purge API 清掉 zone 缓存。Pages 部署只替换文件，不会主动让"已删除 URL"的旧边缘响应失效（旧垃圾实体页、改版前的 sitemap 会继续按 7 天 TTL 返回），所以部署后必须清一次。脚本优先读 `CLOUDFLARE_ZONE_ID`，否则按 `SITE_URL` 自动发现 zone；**任何失败只发 `::warning::` 并退出 0，绝不阻断部署**。
+- **部署后推 IndexNow**：`scripts/indexnow.py` 把 sitemap 里的 URL POST 到 `api.indexnow.org`（Bing / Yandex / Seznam 共用）。密钥写在 `config/site.yaml` 的 `site.indexnow_key`，构建时会写出 `<key>.txt` 到站点根——IndexNow 靠这个文件验证提交方，**密钥本身就是公开的，不是秘密**。URL 列表只从 `out/sitemap.xml` 读，所以不会把索引策略挡掉的页面偷偷推给引擎。2026-12-06 首次运行返回 `HTTP 202`（已接收，密钥待对方校验）。Google 没有对应接口，仍靠 sitemap。
+- **`llms.txt`**：构建时生成，给 AI 检索系统一张结构图（12 个深页 + 过 `MIN_HUB_WORDS` 的实体页 + 说明页），选取范围与 sitemap 一致。
+- **MIME 事故档案**：`sift.ccwu.cc` 这个 zone 上曾有一条 Response Header Transform Rule（id `91c9ba7dfbd442ba865ae5cdc4ac7fa5`，Match `Hostname equals sift.ccwu.cc`，Action 把 `Content-Type` 改成 `text/html`），导致 `/sitemap.xml`、`/ads.txt`、`/feed.xml`、`/favicon.svg` 全部以 HTML 类型返回、Search Console 拒绝抓取 sitemap。该规则**已停用（0 active），未删除**；`_headers` 无法覆盖 zone 级 Transform Rule，只有后台能改。停用后连续多次部署四个路径的 Content-Type 均正确，规则可以安全删除；留着它的唯一代价是以后误开。
 - 手动触发：GitHub 仓库 Actions 页点 "Run workflow" 可立即验证。
 
 需要配置的 GitHub Secrets（仓库 Settings → Secrets and variables → Actions）：
