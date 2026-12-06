@@ -873,6 +873,18 @@ class SiteGenerator:
             lastmod=datetime.utcnow().strftime("%Y-%m-%d"),
         )
         (self.out / "sitemap.xml").write_text(xml, encoding="utf-8")
+        # MIME types. Pages was handing every non-HTML file back as
+        # text/html, and Search Console refused to parse the sitemap because of
+        # it ("无法抓取"). _headers is consumed by Pages itself, never served.
+        (self.out / "_headers").write_text(
+            "/sitemap.xml\n  Content-Type: application/xml; charset=utf-8\n\n"
+            "/feed.xml\n  Content-Type: application/rss+xml; charset=utf-8\n\n"
+            "/atom.xml\n  Content-Type: application/atom+xml; charset=utf-8\n\n"
+            "/ads.txt\n  Content-Type: text/plain; charset=utf-8\n\n"
+            "/favicon.svg\n  Content-Type: image/svg+xml\n",
+            encoding="utf-8",
+        )
+
         (self.out / "robots.txt").write_text(
             f"User-agent: *\nAllow: /\nSitemap: {self.settings.site_url.rstrip('/')}/sitemap.xml\n",
             encoding="utf-8",
