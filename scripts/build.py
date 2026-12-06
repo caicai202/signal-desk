@@ -27,6 +27,7 @@ def main() -> None:
     parser.add_argument("--no-publish", action="store_true", help="Only ingest, do not rewrite/publish")
     parser.add_argument("--build-only", action="store_true", help="Only regenerate site from DB")
     parser.add_argument("--no-images", action="store_true", help="Skip fetching original og:images")
+    parser.add_argument("--publish-ids", nargs="*", help="Rewrite/publish only these draft event ids")
     parser.add_argument("--briefs", action="store_true", help="Generate entity deep-dive briefs")
     args = parser.parse_args()
 
@@ -43,6 +44,7 @@ def main() -> None:
             source_ids=args.ids,
             items=items,
             publish=not args.no_publish,
+            only_draft_ids=args.publish_ids,
         )
         print("[pipeline]", report.summary())
         if report.fetch and report.fetch.errors:

@@ -33,12 +33,29 @@ class RunReport:
         )
 
 
+def selected_drafts(snapshot: list[dict], only_ids=None) -> list[dict]:
+    """The drafts this run is allowed to rewrite.
+
+    Without `only_ids` every draft is fair game, which is what the daily job
+    wants. `only_ids` exists for the opposite case: an operator holding real
+    publisher stories that arrived outside a scheduled run wants to ship those
+    four and leave the rest of the queue untouched — publishing is the only
+    step that costs an LLM call and changes what readers see, so it should be
+    the step you can aim.
+    """
+    if not only_ids:
+        return snapshot
+    wanted = set(only_ids)
+    return [row for row in snapshot if row["id"] in wanted]
+
+
 def run_pipeline(
     settings: Settings,
     db: Database,
     source_ids: list[str] | None = None,
     items: list[Item] | None = None,
     publish: bool = True,
+    only_draft_ids=None,
 ) -> RunReport:
     """Fetch (or accept provided items), process, and optionally publish."""
     report = fetch_all(settings, source_ids) if items is None else None
@@ -63,6 +80,7 @@ def run_pipeline(
             }
             for e in rows
         ]
+        snapshot = selected_drafts(snapshot, only_draft_ids)
 
     # Pre-compute entity names on the main thread. The extractor writes to the
     # DB (ensure_entity), so calling it from worker threads causes UNIQUE races.
