@@ -34,6 +34,11 @@ on:
         required: false
         type: string
         default: ''
+      source_ids:
+        description: 'Fetch only these source ids, space-separated, e.g. "gdelt" (blank = the tier-1 defaults)'
+        required: false
+        type: string
+        default: ''
       gdelt_query:
         description: 'One or more GDELT queries separated by || — one request each (blank = the configured query)'
         required: false
@@ -187,7 +192,15 @@ jobs:
           GDELT_MAXRECORDS: ${{ inputs.gdelt_maxrecords }}
           MAX_ITEMS_PER_RUN: ${{ inputs.max_items_per_source }}
           GDELT_QUERY: ${{ inputs.gdelt_query }}
-        run: python scripts/build.py --briefs
+          SOURCE_IDS: ${{ inputs.source_ids }}
+        # gdelt is a tier-2 source, so the default run never fetches it. Naming
+        # sources explicitly is the only way a backfill reaches it at all.
+        run: |
+          if [ -n "$SOURCE_IDS" ]; then
+            python scripts/build.py --briefs --ids $SOURCE_IDS
+          else
+            python scripts/build.py --briefs
+          fi
 
       - name: Verify output
         run: |
