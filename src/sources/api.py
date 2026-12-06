@@ -108,8 +108,36 @@ class GDELTSource(BaseSource):
                     title=article.get("title", ""),
                     url=url,
                     summary=article.get("language", ""),
-                    source_name=article.get("sourcecountry", "GDELT"),
+                    source_name=publisher_for(article, url),
                     published=published,
                 )
             )
         return items
+
+
+# Acronyms that title-casing would ruin. Kept tiny on purpose: the fallback is
+# already honest, and a wrong expansion ("Wsj") is worse than the domain.
+_ACRONYMS = {"cnbc", "bbc", "npr", "wsj", "nyt", "ft", "ap", "afp", "bbc", "cbs", "cnn", "abc", "nbc"}
+
+
+def publisher_for(article: dict, url: str) -> str:
+    """The publisher's name, for the byline — never the country.
+
+    GDELT's `sourcecountry` is the *country of the outlet*: used as a byline it
+    read as "China" above four TSMC stories that Indian and Taiwanese sites
+    published, and "United States" above a Forbes market piece (2026-12-06).
+    A state-agency-looking byline damages trust more than a plain domain does,
+    so the domain wins whenever GDELT supplies one.
+    """
+    domain = (article.get("domain") or "").strip()
+    if not domain:
+        # No domain in the payload: fall back to the URL host, then to GDELT.
+        parsed = url.split("//")[-1].split("/")[0]
+        domain = parsed if "." in parsed else ""
+    if not domain:
+        return article.get("sourcecountry") or "GDELT"
+    host = domain.lower().removeprefix("www.").split(":")[0]
+    label = host.split(".")[-2] if host.count(".") >= 1 else host
+    if label in _ACRONYMS:
+        return label.upper()
+    return label.replace("-", " ").title()
