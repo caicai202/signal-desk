@@ -21,6 +21,7 @@ ENTITIES = [
     (4, "lutnick", "lutnick", "Lutnick", "company", 2),
     (5, "trump", "trump", "Trump", "company", 2),
     (6, "nvidia", "nvidia", "Nvidia", "company", 0),
+    (7, "warren", "warren", "Warren", "company", 2),
 ]
 
 EVENTS = [
@@ -38,7 +39,7 @@ LINKS = [
     ("e1", 1), ("e2", 1),
     ("e1", 2), ("e2", 2),        # straight-apostrophe possessive row
     ("e2", 3),                   # curly-apostrophe row, same slug
-    ("e3", 4), ("e4", 5),
+    ("e3", 4), ("e4", 5), ("e3", 7),
     ("e1", 6), ("e3", 6),
 ]
 
@@ -100,6 +101,8 @@ class PossessiveMergeTest(unittest.TestCase):
         kinds = {r.key: r.new_kind for r in plan.reclassify}
         self.assertEqual(kinds.get("lutnick"), "person")
         self.assertEqual(kinds.get("trump"), "person")
+        # Senator Warren: a bare surname that also names a rabbit colony.
+        self.assertEqual(kinds.get("warren"), "person")
 
     def test_plan_is_idempotent(self):
         apply_plan(self.conn, build_plan(self.conn))

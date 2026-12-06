@@ -64,6 +64,17 @@ class HackerNewsSource(BaseSource):
         return items
 
 
+def gdelt_queries(value: str | None, default: str) -> list[str]:
+    """Split a `||`-separated query list, falling back to the configured one.
+
+    Pure because it is the only testable part of the backfill: the request
+    itself needs the network, but "did the operator's list reach the API" is
+    exactly what a wrong separator would silently break.
+    """
+    parts = [q.strip() for q in (value or "").split("||") if q.strip()]
+    return parts or [default]
+
+
 class GDELTSource(BaseSource):
     """GDELT 2.0 DOC API — global newswire, English only.
 
@@ -87,31 +98,38 @@ class GDELTSource(BaseSource):
             "timespan": os.environ.get("GDELT_TIMESPAN") or self.cfg.get("timespan", "2d"),
             "sort": "datedesc",
         }
-        resp = self.get(self.BASE, params=params)
-        data = resp.json()
+        # A backfill cannot page: the DOC API returns the newest `maxrecords`
+        # matching rows and takes no offset, so a wider `timespan` only re-reads
+        # what the daily run already has (measured 2026-12-06: 250 of 250
+        # duplicate). GDELT_QUERY takes several queries separated by `||`, each
+        # run as its own request — one query per subject is how you look back
+        # over months without writing a pager that does not exist.
+        queries = gdelt_queries(os.environ.get("GDELT_QUERY"), params["query"])
         items: list[Item] = []
-        for article in data.get("articles", []):
-            url = article.get("url", "")
-            if not url:
-                continue
-            published = None
-            raw_date = article.get("seendate", "")
-            if raw_date:
-                try:
-                    published = datetime.strptime(raw_date, "%Y%m%d%H%M%S").replace(
-                        tzinfo=timezone.utc
+        for query in queries:
+            data = self.get(self.BASE, params={**params, "query": query}).json()
+            for article in data.get("articles", []):
+                url = article.get("url", "")
+                if not url:
+                    continue
+                published = None
+                raw_date = article.get("seendate", "")
+                if raw_date:
+                    try:
+                        published = datetime.strptime(raw_date, "%Y%m%d%H%M%S").replace(
+                            tzinfo=timezone.utc
+                        )
+                    except ValueError:
+                        pass
+                items.append(
+                    self._item(
+                        title=article.get("title", ""),
+                        url=url,
+                        summary=article.get("language", ""),
+                        source_name=publisher_for(article, url),
+                        published=published,
                     )
-                except ValueError:
-                    pass
-            items.append(
-                self._item(
-                    title=article.get("title", ""),
-                    url=url,
-                    summary=article.get("language", ""),
-                    source_name=publisher_for(article, url),
-                    published=published,
                 )
-            )
         return items
 
 

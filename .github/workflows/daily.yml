@@ -34,6 +34,11 @@ on:
         required: false
         type: string
         default: ''
+      gdelt_query:
+        description: 'One or more GDELT queries separated by || — one request each (blank = the configured query)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -181,6 +186,7 @@ jobs:
           GDELT_TIMESPAN: ${{ inputs.gdelt_timespan }}
           GDELT_MAXRECORDS: ${{ inputs.gdelt_maxrecords }}
           MAX_ITEMS_PER_RUN: ${{ inputs.max_items_per_source }}
+          GDELT_QUERY: ${{ inputs.gdelt_query }}
         run: python scripts/build.py --briefs
 
       - name: Verify output

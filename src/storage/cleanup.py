@@ -49,6 +49,9 @@ KIND_OVERRIDES: dict[str, str] = {
     # dossier ("Lutnick — companies").
     "lutnick": "person",
     "trump": "person",
+    # Senator Warren on the Nvidia hearings — a single token again, and "warren"
+    # is also a rabbit colony, so the shape says nothing either way.
+    "warren": "person",
 }
 
 # Rows created by extraction bugs that the *fixed* extractor can no longer
