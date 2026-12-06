@@ -189,10 +189,21 @@ class TestIndexability(GeneratedSiteBase):
     def test_judged_dispatch_is_indexable(self):
         self.assertNotIn("noindex", self.read("events/judged.html"))
 
-    def test_sitemap_lists_only_indexable_dispatches(self):
+    def test_sitemap_lists_no_dispatches(self):
+        """Dispatches are reachable but never submitted.
+
+        Measured on the live build: 119 dispatches of ~295 words each were
+        competing with 11 analyses of ~1,060. Keeping them in the sitemap
+        spends crawl budget on restatements, so the file lists only pages that
+        clear MIN_HUB_WORDS. Reachability is asserted separately below, because
+        an unlisted page must still be linked from its dossier.
+        """
         xml = self.read("sitemap.xml")
-        self.assertIn("/events/judged", xml)
-        self.assertNotIn("/events/filler", xml)
+        self.assertNotIn("/events/", xml)
+
+    def test_unlisted_dispatch_is_still_linked(self):
+        page = self.read("companies/nvidia.html")
+        self.assertIn("/events/judged", page)
 
     def test_noindex_page_still_carries_canonical(self):
         """Reachable and canonical, just not competing in the index."""

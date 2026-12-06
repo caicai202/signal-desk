@@ -224,7 +224,12 @@ class TestProductPublication(unittest.TestCase):
         self.assertTrue((out / "products" / "chatgpt.html").exists())
         self.assertTrue((out / "products" / "index.html").exists())
         sitemap = (out / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertIn("/products/chatgpt", sitemap)
+        # Whether a dossier reaches the sitemap now depends on its rendered
+        # length (MIN_HUB_WORDS), not on the publication switch: the switch
+        # decides that the page exists at all. This fixture's product page is
+        # far shorter than the floor, so it is correctly held back — the page
+        # still exists and is still linked from its dispatch (asserted below).
+        self.assertNotIn("/products/chatgpt", sitemap)
         event_html = (out / "events" / "e1.html").read_text(encoding="utf-8")
         self.assertIn("/products/chatgpt", event_html)
         # Every internal link emitted must resolve to a file we wrote.

@@ -205,6 +205,42 @@ def sitemap_priority(path: str) -> str:
     return "0.5"
 
 
+# ---- Sitemap inclusion policy -------------------------------------------
+# A sitemap is a promise — "these are the pages worth indexing" — not an
+# inventory dump. Measured on 2026-12-06, 119 of 162 submitted URLs were
+# dispatches averaging 295 words of visible text, against 11 analyses averaging
+# 1,062. Submitting all of them tells Google the archive of restatements and the
+# analyses are peers, and the archive wins on volume. So:
+#   * analyses, listings and transparency pages are always listed;
+#   * a dossier must carry at least this many words of real text to be listed;
+#   * dispatches are never listed. They stay reachable — every dossier links
+#     its own — but they no longer compete for crawl budget.
+MIN_HUB_WORDS = 250
+
+_MAIN_BLOCK = re.compile(r"(?s)<main\b.*?</main>")
+_DROP_BLOCKS = re.compile(r"(?s)<(script|style)\b.*?</\1>")
+_TAGS = re.compile(r"<[^>]+>")
+_WORDS = re.compile(r"\b[A-Za-z][A-Za-z']+\b")
+
+
+def visible_words(path: Path) -> int:
+    """Words of readable text inside <main>, ignoring chrome and scripts.
+
+    Counting the whole document would have flattered thin pages: navigation and
+    footer copy alone are worth ~250 words here. Fall back to the whole file
+    only when a template has no <main>, so a new template can never silently
+    pass as long-form.
+    """
+    try:
+        html = path.read_text(encoding="utf-8")
+    except OSError:
+        return 0
+    block = _MAIN_BLOCK.search(html)
+    body = block.group(0) if block else html
+    text = _TAGS.sub(" ", _DROP_BLOCKS.sub(" ", body))
+    return len(_WORDS.findall(text))
+
+
 ADS_TXT_AUTHORITY = "f08c47fec0942fa0"  # Google's certification authority id
 
 
@@ -616,13 +652,14 @@ class SiteGenerator:
         # ---- Which dispatches are indexable ----------------------------------
         # A dispatch whose only editorial line is category filler is a thin page:
         # it stays reachable (it is linked from its dossier) but is kept out of
-        # the index and out of the sitemap, so search and ad review see the
-        # analysis and data pages rather than hundreds of restatements.
+        # the index, so search and ad review see the analysis and data pages
+        # rather than hundreds of restatements. The sitemap no longer depends on
+        # this set — dispatches are not listed there at all (MIN_HUB_WORDS) —
+        # but `noindex` still enters the page itself.
         from ..pipeline.rewrite import is_boilerplate_note
         noindex_ids = {
             e.id for e in events if is_boilerplate_note(e.editor_note or e.so_what)
         }
-        indexable_events = [e for e in events if e.id not in noindex_ids]
 
         # ---- Trend data for the trends page ----
         now_naive = now.replace(tzinfo=None)
@@ -857,16 +894,22 @@ class SiteGenerator:
         for name, body in (self.settings.site.get("verification_files") or {}).items():
             (self.out / name).write_text(body, encoding="utf-8")
 
-        # Sitemap & robots. Only indexable dispatches are listed: a URL that is
-        # noindex must never appear in the sitemap, or the two signals fight.
+        # Sitemap & robots. See MIN_HUB_WORDS: the file lists what is worth
+        # indexing, not everything that was rendered. Ordering matters — this
+        # block runs after every page has been written, because the word count
+        # that decides a dossier's place is read back off the rendered file
+        # rather than estimated from the archive.
         urls = ["/", "/briefs/", "/data/", "/data/funding/", "/data/coverage/", "/trending/"]
         urls += [p["path"] for p in STATIC_PAGES.values()]
         urls += [page_url("briefs", ent.slug) for _, ent in brief_entities]
         for e in entities:
             if not has_page(e.id):
                 continue
+            folder = KIND_DIRS.get(e.kind, KIND_DIRS["topic"])
+            if visible_words(self.out / f"{folder}/{e.slug}.html") < MIN_HUB_WORDS:
+                continue
             urls.append(entity_path(e))
-        urls += [page_url("events", e.id) for e in indexable_events]
+        # Dispatches are deliberately absent — see MIN_HUB_WORDS.
         xml = self.templates.get_template("sitemap.xml").render(
             site_url=self.settings.site_url.rstrip("/"),
             urls=urls,
