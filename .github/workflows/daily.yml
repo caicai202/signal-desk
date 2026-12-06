@@ -19,6 +19,21 @@ on:
         required: false
         type: boolean
         default: false
+      gdelt_timespan:
+        description: 'Backfill window for GDELT, e.g. 14d or 30d (blank = the source default, 2d)'
+        required: false
+        type: string
+        default: ''
+      gdelt_maxrecords:
+        description: 'Max GDELT records per request (blank = the source default)'
+        required: false
+        type: string
+        default: ''
+      max_items_per_source:
+        description: 'Raise every source''s per-run cap (blank = config default, 40)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -158,6 +173,14 @@ jobs:
 
       - name: Run pipeline (fetch -> rewrite -> images -> briefs -> site)
         id: build
+        # A backfill has to run from here rather than a laptop: GDELT answers
+        # 429 for a while and then refuses the TLS handshake outright from a
+        # single IP, while these runners keep their own. Empty inputs fall
+        # through to the source defaults, so the nightly run is unchanged.
+        env:
+          GDELT_TIMESPAN: ${{ inputs.gdelt_timespan }}
+          GDELT_MAXRECORDS: ${{ inputs.gdelt_maxrecords }}
+          MAX_ITEMS_PER_RUN: ${{ inputs.max_items_per_source }}
         run: python scripts/build.py --briefs
 
       - name: Verify output
