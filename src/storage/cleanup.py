@@ -382,6 +382,47 @@ def build_plan(
         )
         merge_sources.add(source)
 
+    # 1b) possessives of a subject that is already stored -> that subject
+    # "aws's" is grammar, not a second company. The extractor no longer creates
+    # these, but rows written before that fix still hold links; moving them
+    # back is better than deleting the reports they point at.
+    for key in sorted(entities):
+        if key in merge_sources:
+            continue
+        match = re.match(r"^(.+)['\u2019]s$", key)
+        if not match:
+            continue
+        target = match.group(1)
+        src, dst = entities.get(key), entities.get(target)
+        if not dst:
+            # No subject to attach the links to: the possessive was the only
+            # spelling this archive ever saw, which is what a sentence like
+            # "AWS's share of the market" leaves behind.
+            plan.drops.append(
+                DropEntity(
+                    key=key, name=src.name, kind=src.kind, derived=src.derived,
+                    links=src.links, reason="所有格形式，不是独立实体",
+                )
+            )
+            continue
+        already = conn.execute(
+            """
+            select count(*) from event_entities a
+            join event_entities b on a.event_id = b.event_id
+            where a.entity_id = (select id from entities where key = ?)
+              and b.entity_id = (select id from entities where key = ?)
+            """,
+            (key, target),
+        ).fetchone()[0]
+        plan.merges.append(
+            MergeEntity(
+                source=key, target=target,
+                moved=src.links - already, already_linked=already,
+                brief=key if key in briefs else None,
+            )
+        )
+        merge_sources.add(key)
+
     # 2) kind corrections on rows that survive
     for ref in sorted(entities.values(), key=lambda r: r.key):
         if ref.key in merge_sources:

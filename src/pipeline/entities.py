@@ -148,6 +148,20 @@ COMMON_WORDS = {
     # "Work" survived only as the left half of the cross-sentence join
     # "Chat and Work. OpenAI" — an ordinary noun in every reading.
     "work",
+    # --- evidence from the 2026-12-06 audit of the 195 stored entities ---
+    # A second wave of sentence-initial or title-case words that reached the
+    # database as "companies" and would publish as soon as a second event
+    # mentioned them ("Enterprises" and "AWS's" both had two). The plural form
+    # is listed separately because the plural gate below only knows singular
+    # stems that are themselves listed.
+    "among", "asked", "bottom", "current", "during", "explaining", "get",
+    "his", "quick", "running", "revealed", "starting", "you", "sen",
+    "invent", "export", "insights", "method", "takeaways", "fears", "woes",
+    "troubling", "exceeding", "inside",
+    # generic collective nouns, singular and plural
+    "firm", "firms", "agent", "agents", "service", "services", "customer",
+    "customers", "competitor", "competitors", "developer", "developers",
+    "worker", "workers", "user", "users",
 }
 
 # Contraction stems, not words: a candidate immediately followed by 't/'s/'re
@@ -282,6 +296,16 @@ def is_generic_word(name: str) -> bool:
     if key in BLOCKLIST or key in COMMON_WORDS or key in STOPWORDS:
         return True
     if len(key) < 3 or len(key) > 40:
+        return True
+    # A possessive is grammar, not a name: "AWS's dominance" is the subject
+    # "AWS". The extractor skips the possessive when the bare form is already
+    # known, and cleanup merges rows written before that fix. It is not decided
+    # here, because a real brand can be written only possessively ("Denny's").
+    # A plural of an ordinary noun is still that noun: "Firms", "Enterprises",
+    # "Services". Only the singular stem needs to be listed.
+    if key.endswith("s") and (
+        key[:-1] in COMMON_WORDS or key[:-1] in BLOCKLIST or key[:-1] in STOPWORDS
+    ):
         return True
     # A name that still carries an entity reference is a decoding artifact,
     # not a name: "S&amp" was created when `&` terminated the token regex.
@@ -480,6 +504,11 @@ class EntityExtractor:
                 if suffix == "t" and name.lower() in CONTRACTION_STEMS:
                     continue
                 if suffix == "s":
+                    if name.lower() in found or name.lower() in self.known:
+                        # The bare name is already a subject in this article or
+                        # in the vocabulary: "AWS's share" is the same subject
+                        # as "AWS", not a company of its own.
+                        continue
                     if self._bare_form_occurs(name, text):
                         name = raw
                     else:
