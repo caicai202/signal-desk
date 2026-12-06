@@ -973,6 +973,58 @@ class SiteGenerator:
         )
         (self.out / "sitemap.xml").write_text(xml, encoding="utf-8")
 
+        # IndexNow. Bing, Yandex and Seznam accept a plain key file at the site
+        # root and then trust `POST /indexnow` pushes naming that key. It is the
+        # only indexing channel that needs no account, which matters because
+        # nothing else here can be automated without one.
+        indexnow_key = (self.settings.site.get("indexnow_key") or "").strip()
+        if indexnow_key:
+            (self.out / f"{indexnow_key}.txt").write_text(indexnow_key, encoding="utf-8")
+
+        # llms.txt: a short, structured map for AI retrieval systems, which
+        # cannot guess that /briefs/nvidia is the analysis and /companies/nvidia
+        # is the dossier. Same selection as the sitemap - the pages worth citing.
+        base = self.settings.site_url.rstrip("/")
+        about = STATIC_PAGES["about"]
+        lines = [
+            f"# {self.settings.site.get('name', 'Signal Desk')}",
+            "",
+            f"> {about['lede']}",
+            "",
+            f"Updated daily. Analysis pages are original synthesis written from the"
+            f" {len(entities)} tracked subjects below; dispatches cite the publisher"
+            f" that reported each event.",
+            "",
+            "## Analysis",
+        ]
+        for _, ent in brief_entities:
+            lines.append(f"- [{ent.name}]({base}{page_url('briefs', ent.slug)})")
+        for heading, kind in (("Companies", "company"), ("People", "person"), ("Topics", "topic")):
+            rows = [
+                f"- [{e.name}]({base}{entity_path(e)})"
+                + (f": {e.description.strip()}" if (e.description or "").strip() else "")
+                for e in entities
+                if e.kind == kind
+                and has_page(e.id)
+                and visible_words(self.out / f"{KIND_DIRS.get(e.kind, KIND_DIRS['topic'])}/{e.slug}.html") >= MIN_HUB_WORDS
+            ]
+            if rows:
+                lines += ["", f"## {heading}"] + sorted(rows)
+        lines += [
+            "",
+            "## Reference",
+            f"- [Methodology]({base}/methodology/): where events come from and what is excluded",
+            f"- [Data]({base}/data/): counts by category, funding parsed from headlines",
+            f"- [About]({base}/about/)",
+            "",
+            "## Notes",
+            "- Not investment advice. Nothing here is a recommendation to buy or sell.",
+            "- Dispatches link to the reporting publisher; this site does not republish articles.",
+            "- Cite an analysis page by its URL and date; the underlying record is revised in place.",
+            "",
+        ]
+        (self.out / "llms.txt").write_text("\n".join(lines), encoding="utf-8")
+
         # A dossier's URL carries its kind, so a kind correction (`Lutnick` from
         # companies to people, `Huang's` merged away) retires a URL that was
         # already crawled. Cloudflare Pages reads _redirects and never serves

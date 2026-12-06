@@ -239,6 +239,15 @@ jobs:
           SITE_URL: ${{ secrets.SITE_URL }}
         run: python scripts/purge_cache.py
 
+      # Tell Bing / Yandex / Seznam which URLs changed. Runs after the purge so
+      # the engines fetch the deployed file, not the cached one. Needs no
+      # account: the key file is built into the site root. Best-effort, exits 0
+      # on any network failure, so it can never fail a deploy.
+      - name: Submit changed URLs to IndexNow
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: python scripts/indexnow.py
+
       # Caching is only worth doing if the file can stand on its own. A run
       # killed mid-commit leaves the pages needed to undo that transaction in
       # signals.db-journal — a path the cache does not carry — so a .db copied
