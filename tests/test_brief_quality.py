@@ -17,9 +17,10 @@ import unittest
 from types import SimpleNamespace
 
 from src.pipeline.briefs import (
-    DUPLICATE_OVERLAP, MIN_EVENTS, MIN_WORDS, companion_for, count_headings,
-    is_duplicate_angle, jaccard, looks_like_heading, needs_rebuild,
-    normalize_dates, strip_meta_framing, word_count,
+    DUPLICATE_OVERLAP, MIN_EVENTS, MIN_WORDS, REGEN_THRESHOLD, TITLE_LOCK_HINT,
+    companion_for, count_headings, is_current, is_duplicate_angle, jaccard,
+    looks_like_heading, needs_rebuild, normalize_dates, strip_meta_framing,
+    word_count,
 )
 
 
@@ -121,6 +122,38 @@ class TestCompanionHint(unittest.TestCase):
         accepted = [("a", {"1", "2", "3", "4"}, "far"), ("b", {"1", "2", "3", "4", "5"}, "near")]
         picked = companion_for({"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}, accepted)
         self.assertEqual(picked[0], "b")
+
+
+class TestPublishedDossierIsFrozen(unittest.TestCase):
+    """A dossier's headline is its identity; three new dispatches are not a
+    reason to renegotiate it every morning."""
+
+    def _brief(self, event_count):
+        body = ("Where the money went\n\n" + " ".join(["chip"] * (MIN_WORDS + 50))
+                + "\n\nWhat to watch\n\n" + " ".join(["chip"] * 5)
+                + "\n\nThe credibility question\n\n" + " ".join(["chip"] * 5))
+        return SimpleNamespace(body=body, event_count=event_count, title="Old headline")
+
+    def test_a_few_new_dispatches_do_not_rewrite_the_page(self):
+        self.assertTrue(is_current(self._brief(103), 106))
+
+    def test_the_bar_is_high_enough_to_be_monthly(self):
+        self.assertTrue(REGEN_THRESHOLD >= 12, REGEN_THRESHOLD)
+
+    def test_enough_new_evidence_reopens_it(self):
+        self.assertFalse(is_current(self._brief(103), 103 + REGEN_THRESHOLD))
+
+    def test_a_broken_body_is_rebuilt_regardless_of_growth(self):
+        broken = SimpleNamespace(body="one line", event_count=103, title="Old")
+        self.assertFalse(is_current(broken, 104))
+
+    def test_a_missing_dossier_is_never_current(self):
+        self.assertFalse(is_current(None, 10))
+
+    def test_title_lock_quotes_the_published_headline(self):
+        text = TITLE_LOCK_HINT.format(previous_title="Nvidia's moat is now Washington's whim")
+        self.assertIn("Nvidia's moat is now Washington's whim", text)
+        self.assertIn("word for word", text)
 
 
 class TestNeedsRebuild(unittest.TestCase):
