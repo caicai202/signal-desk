@@ -103,6 +103,10 @@ def _repair_text(value: str | None) -> str:
 # already listed on /topics/ and it holds more events.
 ENTITY_MERGES: dict[str, str] = {
     "chip": "chips",
+    # Starlink is a SpaceX division, and two dispatches under its own name do
+    # not make a dossier worth indexing. The stories read correctly on SpaceX's
+    # page, which already carries fifteen.
+    "starlink": "spacex",
     # "Jensen Huang's brutal congressional hearing" — extraction sees the
     # possessive as a name of its own ("Huang's", and again with a curly
     # apostrophe from the publisher). Two rows, same slug `huangs`, a company

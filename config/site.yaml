@@ -133,6 +133,11 @@ entities:
 # links stay in the database, the page is withheld, and the original `kind` is
 # left untouched. Every entry needs a reason so it can be lifted individually.
 entity_rules:
+  # Names that belong to another subject. Extraction resolves them to the
+  # target before creating a row, so a division never becomes its own dossier
+  # instead of a two-story stub next to the page that already tells the story.
+  aliases:
+    Starlink: SpaceX
   publish_products: false
   categories: [biotech, fintech, robotics, nudify]
   hold:

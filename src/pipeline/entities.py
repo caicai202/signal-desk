@@ -199,6 +199,7 @@ class EntityVocab:
     products: frozenset[str]
     categories: frozenset[str]
     hold: dict[str, str]  # entity key -> why it is withheld from publication
+    aliases: dict[str, str]  # name -> the entity that name belongs to
 
 
 SITE_YAML = Path(__file__).resolve().parents[2] / "config" / "site.yaml"
@@ -221,6 +222,10 @@ def _read_vocab() -> EntityVocab:
         hold={
             str(k).strip().lower(): str(v or "")
             for k, v in (rules.get("hold") or {}).items()
+        },
+        aliases={
+            str(k).strip().lower(): str(v).strip()
+            for k, v in (rules.get("aliases") or {}).items()
         },
     )
 
@@ -357,6 +362,7 @@ class EntityExtractor:
     def __init__(self, settings: Settings, db: Database):
         self.settings = settings
         self.db = db
+        self.vocab = entity_vocab()
         self.known: dict[str, Mention] = {}
         for kind, group in settings.entities.items():
             for name, meta in group.items():
@@ -529,10 +535,34 @@ class EntityExtractor:
         # persist & return DB-backed mentions with ids
         result: list[Mention] = []
         for mention in found.values():
+            # An alias is a name that belongs to another subject: Starlink is a
+            # SpaceX division, so a second dossier under its own name would be a
+            # two-story stub split off the page that already tells the story.
+            # The mention itself is rewritten too, so the rewrite prompt and the
+            # event's entity links both name the subject, not the division.
+            target_name = self.vocab.aliases.get(mention.name.lower())
+            if target_name and target_name.lower() != mention.name.lower():
+                target = self.known.get(target_name.lower())
+                mention.name = target_name
+                mention.slug = target.slug if target else slugify(target_name)
+                mention.kind = target.kind if target else mention.kind
+                mention.derived = 0
             entity = self.db.ensure_entity(
                 mention.name, mention.slug, mention.kind,
                 mention.description, int(mention.derived),
             )
             mention.db_id = entity.id  # type: ignore[attr-defined]
             result.append(mention)
-        return result
+        # An article that names both the division and the company ("SpaceX
+        # denied a report that Iran used Starlink…") must not list the subject
+        # twice, once per spelling.
+        unique: list[Mention] = []
+        seen: set[int] = set()
+        for mention in result:
+            eid = getattr(mention, "db_id", None)
+            if eid is not None and eid in seen:
+                continue
+            if eid is not None:
+                seen.add(eid)
+            unique.append(mention)
+        return unique

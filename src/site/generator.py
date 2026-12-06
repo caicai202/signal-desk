@@ -270,6 +270,9 @@ RETIRED_URLS: dict[str, str] = {
     # `/companies/huangs` shipped as a company called "Huang's" — Jensen
     # Huang's possessive. Both apostrophe spellings merged into the person.
     "/companies/huangs": "/people/jensen-huang",
+    # Starlink merged into SpaceX: same company, and the two dispatches it had
+    # were not enough for a dossier of its own.
+    "/companies/starlink": "/companies/spacex",
 }
 
 
