@@ -114,6 +114,31 @@ sources:
     category: enterprise
     tier: 1
 
+  # --- Named companies (added 2026-12-06) ---
+  # The category feeds are drained, but a named company is still findable:
+  # these three queries ask for the subjects whose dossiers are thin rather
+  # than for "AI news", which is what the front-page feeds already answered.
+  - id: gn_foundry
+    name: TSMC and foundry capacity
+    type: google_news
+    query: 'TSMC OR "Taiwan Semiconductor" OR "foundry capacity" when:2d'
+    category: chips
+    tier: 1
+
+  - id: gn_neoclouds
+    name: Inference and GPU clouds
+    type: google_news
+    query: 'Baseten OR "Fireworks AI" OR "Together AI" OR "Modal Labs" when:7d'
+    category: ai
+    tier: 1
+
+  - id: gn_data_cloud
+    name: Snowflake, Databricks and data platforms
+    type: google_news
+    query: 'Snowflake OR Databricks OR "data cloud" when:2d'
+    category: enterprise
+    tier: 1
+
   - id: gn_ai_funding
     name: AI funding rounds
     type: google_news
