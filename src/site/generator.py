@@ -263,6 +263,23 @@ def ads_txt_line(adsense: dict) -> str | None:
     return f"google.com, {bare}, DIRECT, {ADS_TXT_AUTHORITY}\n"
 
 
+def dossier_redirects(dossiers) -> list[str]:
+    """`_redirects` lines that keep a renamed dossier at its old address.
+
+    A dossier's URL carries its kind, so a correction (`Lutnick` from companies
+    to people) retires a URL that was already crawled. `dossiers` is
+    (kind, slug) pairs; only rows whose kind is not "company" need a line,
+    because /companies/ was the path the extractor used to default to.
+    """
+    lines = []
+    for kind, slug in dossiers:
+        folder = KIND_DIRS.get(kind, KIND_DIRS["topic"])
+        if folder == "companies":
+            continue
+        lines.append(f"/companies/{slug} /{folder}/{slug} 301")
+    return lines
+
+
 _AMOUNT_RE = re.compile(r"\$\s?([\d,.]+)\s*(billion|million|bn|mn|[bm])\b", re.I)
 
 
@@ -916,6 +933,16 @@ class SiteGenerator:
             lastmod=datetime.utcnow().strftime("%Y-%m-%d"),
         )
         (self.out / "sitemap.xml").write_text(xml, encoding="utf-8")
+
+        # A dossier's URL carries its kind, so a kind correction (`Lutnick` from
+        # companies to people, `Huang's` merged away) retires a URL that was
+        # already crawled. Cloudflare Pages reads _redirects and never serves
+        # it, so a renamed dossier keeps its old address instead of 404ing.
+        redirects = dossier_redirects(
+            (e.kind, e.slug) for e in entities if has_page(e.id)
+        )
+        if redirects:
+            (self.out / "_redirects").write_text("\n".join(redirects) + "\n", encoding="utf-8")
         # MIME types. Pages was handing every non-HTML file back as
         # text/html, and Search Console refused to parse the sitemap because of
         # it ("无法抓取"). _headers is consumed by Pages itself, never served.

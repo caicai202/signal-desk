@@ -43,6 +43,12 @@ KIND_OVERRIDES: dict[str, str] = {
     "musk": "person",
     # "Yale's Jeffrey Sonnenfeld warns…" — a professor, not a company.
     "sonnenfeld": "person",
+    # Office-holders arrive as bare surnames ("Lutnick reportedly backs out of
+    # Senate testimony"), and a single token with no suffix reads as a company.
+    # Both are people, and filing them under /companies/ publishes a nonsense
+    # dossier ("Lutnick — companies").
+    "lutnick": "person",
+    "trump": "person",
 }
 
 # Rows created by extraction bugs that the *fixed* extractor can no longer
@@ -94,7 +100,18 @@ def _repair_text(value: str | None) -> str:
 # already listed on /topics/ and it holds more events.
 ENTITY_MERGES: dict[str, str] = {
     "chip": "chips",
+    # "Jensen Huang's brutal congressional hearing" — extraction sees the
+    # possessive as a name of its own ("Huang's", and again with a curly
+    # apostrophe from the publisher). Two rows, same slug `huangs`, a company
+    # dossier about a person, published. Both belong to Jensen Huang.
+    "huang's": "jensen huang",
+    "huang\u2019s": "jensen huang",
 }
+
+# Merges that are hand-vetted may join two different kinds: the possessive row
+# is a misread of the person, not a separate concept. Without this the kind
+# guard below refuses the correction and the bad page survives.
+KIND_AGNOSTIC_MERGES = {"huang's", "huang\u2019s"}
 
 # Historical rows created by a known extraction bug. These names are NOT put
 # on the entity blocklist: "York" is a real place name. A row is dropped only
@@ -331,7 +348,11 @@ def build_plan(
         # the curated topic it duplicates is a topic. The source row's kind is
         # discarded either way, so only a mismatch between two rows that would
         # both survive is grounds to stop.
-        if src.kind != dst.kind and is_publishable_entity(src.name, src.derived, src.links):
+        if (
+            src.kind != dst.kind
+            and source not in KIND_AGNOSTIC_MERGES
+            and is_publishable_entity(src.name, src.derived, src.links)
+        ):
             plan.notes.append(
                 f"跳过合并 {source} -> {target}: kind 不一致 ({src.kind} vs {dst.kind})"
             )
