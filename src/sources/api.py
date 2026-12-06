@@ -1,6 +1,7 @@
 """Structured API adapters: Hacker News and GDELT."""
 from __future__ import annotations
 
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
@@ -64,7 +65,15 @@ class HackerNewsSource(BaseSource):
 
 
 class GDELTSource(BaseSource):
-    """GDELT 2.0 DOC API — global newswire, English only."""
+    """GDELT 2.0 DOC API — global newswire, English only.
+
+    The window is a parameter, not a constant. A daily run only needs two days,
+    but a backfill needs weeks, and the archive it produces is what makes a
+    dossier page thick enough to be worth indexing: measured on 2026-12-06 the
+    average company had three dispatches, because ingestion had only ever
+    looked two days back. `GDELT_TIMESPAN` (e.g. `30d`) and `GDELT_MAXRECORDS`
+    exist for that one-off job; unset, the source behaves exactly as before.
+    """
 
     BASE = "https://api.gdeltproject.org/api/v2/doc/doc"
 
@@ -73,8 +82,9 @@ class GDELTSource(BaseSource):
             "query": self.cfg.get("query", "AI sourcelang:english"),
             "mode": "artlist",
             "format": "json",
-            "maxrecords": str(self.max_items),
-            "timespan": "2d",
+            "maxrecords": os.environ.get("GDELT_MAXRECORDS") or str(self.max_items),
+            # GDELT caps this at three months; anything longer is clipped there.
+            "timespan": os.environ.get("GDELT_TIMESPAN") or self.cfg.get("timespan", "2d"),
             "sort": "datedesc",
         }
         resp = self.get(self.BASE, params=params)

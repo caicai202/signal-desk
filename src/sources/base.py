@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -99,7 +100,12 @@ class BaseSource:
     def fetch(self) -> FetchResult:
         try:
             items = self._fetch()
-            return FetchResult(self.source_id, self.name, items[: self.max_items])
+            # `max_items_per_run` is the daily cadence: 40 per source keeps a
+            # normal run cheap. A backfill needs the source to hand over
+            # everything it found, so the cap can be raised for one run without
+            # editing config. Unset, behaviour is unchanged.
+            limit = int(os.environ.get("MAX_ITEMS_PER_RUN") or self.max_items)
+            return FetchResult(self.source_id, self.name, items[:limit])
         except Exception as exc:  # noqa: BLE001 - isolate source failures
             return FetchResult(self.source_id, self.name, [], f"{type(exc).__name__}: {exc}")
 
