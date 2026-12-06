@@ -263,6 +263,16 @@ def ads_txt_line(adsense: dict) -> str | None:
     return f"google.com, {bare}, DIRECT, {ADS_TXT_AUTHORITY}\n"
 
 
+# Rows removed by a cleanup merge leave a URL behind, and the dossier they were
+# merged into is the honest destination for it. Written as paths, not keys,
+# because the retired slug is not a row the renderer knows about any more.
+RETIRED_URLS: dict[str, str] = {
+    # `/companies/huangs` shipped as a company called "Huang's" — Jensen
+    # Huang's possessive. Both apostrophe spellings merged into the person.
+    "/companies/huangs": "/people/jensen-huang",
+}
+
+
 def dossier_redirects(dossiers) -> list[str]:
     """`_redirects` lines that keep a renamed dossier at its old address.
 
@@ -271,7 +281,9 @@ def dossier_redirects(dossiers) -> list[str]:
     (kind, slug) pairs; only rows whose kind is not "company" need a line,
     because /companies/ was the path the extractor used to default to.
     """
-    lines = []
+    lines = [
+        f"{source} {target} 301" for source, target in RETIRED_URLS.items()
+    ]
     for kind, slug in dossiers:
         folder = KIND_DIRS.get(kind, KIND_DIRS["topic"])
         if folder == "companies":
