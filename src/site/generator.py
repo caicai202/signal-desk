@@ -53,6 +53,11 @@ STATIC_PAGES = {
                 'We display advertising served by Google AdSense. Google and its partners may use cookies, including the DART cookie, to serve ads based on your visits to this and other websites. You can opt out of personalised advertising at <a href="https://adssettings.google.com">Google Ads Settings</a>, learn more at <a href="https://www.aboutads.info">aboutads.info</a>, and read <a href="https://policies.google.com/privacy">Google\'s privacy policy</a>, which governs that data.',
                 "We do not sell personal information and we do not share a reader list with advertisers — there is no reader list to share.",
             ]},
+            {"heading": "Your choice in the EEA, UK and Switzerland", "paragraphs": [
+                "If you visit from the European Economic Area, the United Kingdom or Switzerland, a consent message appears before any advertising cookie is set. It asks whether you agree to personalised advertising and offers three options side by side: accept, reject, or manage individual purposes. Rejecting is a single click and is given the same weight as accepting — nothing is pre-ticked and no dark pattern nudges you the other way.",
+                'The choice is remembered but not permanent. The message can be reopened — when you return in a fresh browser session, or after clearing cookies — and you can switch either way. If you reject, you will still see advertising on this site, but it is served without personalised targeting.',
+                'This message is delivered by Google\'s certified consent management platform, which is also the system that records and honours your decision on our behalf.',
+            ]},
             {"heading": "Changes and questions", "paragraphs": [
                 'If this policy changes we will update this page. Questions about it can be sent through the <a href="/contact/">contact page</a>.',
             ]},
