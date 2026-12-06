@@ -108,7 +108,12 @@ class GDELTSource(BaseSource):
         items: list[Item] = []
         for query in queries:
             data = self.get(self.BASE, params={**params, "query": query}).json()
-            for article in data.get("articles", []):
+            articles = data.get("articles", [])
+            # The only way to tell "the world wrote little" from "the query was
+            # wrong" is the raw count per query. A backfill that returns nothing
+            # used to look identical to a backfill that found nothing new.
+            print(f"[gdelt] {query!r} -> {len(articles)} articles")
+            for article in articles:
                 url = article.get("url", "")
                 if not url:
                     continue
