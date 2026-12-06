@@ -10,6 +10,11 @@ site:
   # be the live site: canonical, sitemap and og:url are all derived from it.
   url: https://sift.ccwu.cc
   author: Signal Desk Research
+  # Search Console proof-of-ownership files, served from the site root. Google
+  # re-checks them periodically; deleting one un-verifies the property, so they
+  # are part of the build rather than a hand-placed file in out/.
+  verification_files:
+    googled19ac4849a16d8d7.html: "google-site-verification: googled19ac4849a16d8d7.html"
 
 # Analysis is the product; the event feed is the raw material behind it.
 # Order matters: the first two entries are the pages a first-time reader — and

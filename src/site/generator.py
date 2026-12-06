@@ -850,6 +850,13 @@ class SiteGenerator:
         if ads_line:
             (self.out / "ads.txt").write_text(ads_line, encoding="utf-8")
 
+        # Search Console ownership files. Google asks for one root-level file
+        # per property and keeps re-checking it; a rebuild that dropped it would
+        # silently unverify the property, so they live in config and are always
+        # re-emitted.
+        for name, body in (self.settings.site.get("verification_files") or {}).items():
+            (self.out / name).write_text(body, encoding="utf-8")
+
         # Sitemap & robots. Only indexable dispatches are listed: a URL that is
         # noindex must never appear in the sitemap, or the two signals fight.
         urls = ["/", "/briefs/", "/data/", "/data/funding/", "/data/coverage/", "/trending/"]
