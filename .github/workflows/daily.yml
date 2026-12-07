@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: false
+      force_monthly:
+        description: 'Also write today''s archive under monthly/ — a drill for the first-of-month path'
+        required: false
+        type: boolean
+        default: false
       stage5_additions:
         description: 'ONE-TIME stage-5 transaction: create Rival/Decagon inside the archive-cleanup transaction'
         required: false
@@ -305,6 +310,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.R2_BACKUP_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_BUCKET: signal-desk-backups
+          # Empty on scheduled runs, so the || keeps the comparison honest.
+          FORCE_MONTHLY: ${{ inputs.force_monthly || 'false' }}
         run: |
           set -euo pipefail
           day=$(date -u +%F)
@@ -348,7 +355,12 @@ jobs:
           # lifecycle never expires. Thirty daily snapshots answer "yesterday
           # broke, roll back a day"; twelve monthly ones answer "when did this
           # coverage gap start".
-          if [ "$(date -u +%d)" = "01" ]; then
+          #
+          # force_monthly exists because this branch would otherwise go
+          # untested until the first of the month: a bug here would surface
+          # only after the monthly snapshot it was supposed to write was
+          # already missing, with the next chance a month away.
+          if [ "$(date -u +%d)" = "01" ] || [ "$FORCE_MONTHLY" = "true" ]; then
             put "monthly/$month/signals.db"   "$staging/signals.db"   application/octet-stream
             put "monthly/$month/manifest.txt" "$staging/manifest.txt" text/plain
             if [ -f "$staging/images.tar.gz" ]; then
