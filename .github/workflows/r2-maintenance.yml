@@ -92,4 +92,14 @@ jobs:
           npx --yes wrangler@4 r2 object get "$BUCKET/daily/$day/manifest.txt" \
             --file drill/manifest.txt --remote
 
-          python3 scripts/verify_restore.py drill/signals.db drill/manifest.txt
+          # The image archive is not guaranteed: that put is skipped when
+          # data/images is empty. The manifest is the authority on whether it
+          # should be there.
+          if grep -q '^images_bytes=' drill/manifest.txt; then
+            npx --yes wrangler@4 r2 object get "$BUCKET/daily/$day/images.tar.gz" \
+              --file drill/images.tar.gz --remote
+            python3 scripts/verify_restore.py \
+              drill/signals.db drill/manifest.txt drill/images.tar.gz
+          else
+            python3 scripts/verify_restore.py drill/signals.db drill/manifest.txt
+          fi
