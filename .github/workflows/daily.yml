@@ -271,6 +271,85 @@ jobs:
           && (steps.db-cache.outputs.cache-primary-key != '' || inputs.purge == true)
         run: python scripts/verify_archive.py data/signals.db
 
+      # Off-site copy of what the gate above just accepted. The cache is a
+      # working copy for tomorrow's run: it keeps roughly six days under the v3
+      # prefix and is evicted by the repo-wide budget. This step is the archive.
+      #
+      # It shares the save's condition on purpose. A damaged archive fails
+      # db-verify, and a purge whose rebuild died early is a data-loss event —
+      # either way the newest off-site snapshot must not be that run.
+      #
+      # Two objects per day rather than one per file: the site's images are
+      # thousands of small files and Class A operations are metered per request.
+      # A tar also keeps "the database and the images it references" one unit,
+      # so restoring a day means fetching two files.
+      #
+      # Best-effort by design: continue-on-error keeps a rotated token, a renamed
+      # bucket or an R2 incident from turning a green deploy red. A missed day
+      # shows up as a hole in the bucket, which is where it is checked, not as a
+      # failed job that pages someone at 3am.
+      - name: Copy archive to R2
+        if: >-
+          always() && !cancelled()
+          && steps.db-verify.outcome == 'success'
+          && hashFiles('data/signals.db') != ''
+          && (inputs.purge != true || steps.build.outcome == 'success')
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.R2_BACKUP_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET: signal-desk-backups
+        run: |
+          set -euo pipefail
+          day=$(date -u +%F)
+          month=$(date -u +%Y-%m)
+          staging="$RUNNER_TEMP/r2"
+          mkdir -p "$staging"
+          cp data/signals.db "$staging/signals.db"
+          if [ -d data/images ] && [ -n "$(ls -A data/images)" ]; then
+            tar -czf "$staging/images.tar.gz" -C data images
+          else
+            echo "::warning::data/images is empty; uploading the database only"
+          fi
+
+          # A manifest costs one small object and answers "which day is which"
+          # without downloading 90 MB, and "did this upload finish" without
+          # needing list permission on the bucket.
+          {
+            echo "day=$day"
+            echo "run=$GITHUB_RUN_ID"
+            echo "commit=$GITHUB_SHA"
+            echo "db_sha256=$(sha256sum "$staging/signals.db" | cut -d' ' -f1)"
+            echo "db_bytes=$(stat -c%s "$staging/signals.db")"
+            if [ -f "$staging/images.tar.gz" ]; then
+              echo "images_sha256=$(sha256sum "$staging/images.tar.gz" | cut -d' ' -f1)"
+              echo "images_bytes=$(stat -c%s "$staging/images.tar.gz")"
+            fi
+          } > "$staging/manifest.txt"
+          cat "$staging/manifest.txt"
+
+          put() {
+            npx --yes wrangler@4 r2 object put "$R2_BUCKET/$1" --file "$2" --content-type "$3" --remote
+          }
+
+          put "daily/$day/signals.db"   "$staging/signals.db"   application/octet-stream
+          put "daily/$day/manifest.txt" "$staging/manifest.txt" text/plain
+          if [ -f "$staging/images.tar.gz" ]; then
+            put "daily/$day/images.tar.gz" "$staging/images.tar.gz" application/gzip
+          fi
+
+          # The first of each month also lands under monthly/, which the bucket
+          # lifecycle never expires. Thirty daily snapshots answer "yesterday
+          # broke, roll back a day"; twelve monthly ones answer "when did this
+          # coverage gap start".
+          if [ "$(date -u +%d)" = "01" ]; then
+            put "monthly/$month/signals.db"   "$staging/signals.db"   application/octet-stream
+            put "monthly/$month/manifest.txt" "$staging/manifest.txt" text/plain
+            if [ -f "$staging/images.tar.gz" ]; then
+              put "monthly/$month/images.tar.gz" "$staging/images.tar.gz" application/gzip
+            fi
+          fi
+
       # Save the archive last, so a cache-service hiccup can never block a
       # deploy that has already succeeded — and, via always(), so a failed
       # deploy can never throw away a run that already finished its work.
