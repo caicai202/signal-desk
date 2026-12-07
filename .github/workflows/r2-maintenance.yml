@@ -1,0 +1,66 @@
+name: R2 maintenance
+
+# Manual only, and deliberately not on a schedule: the daily build is the only
+# thing that writes backups, and it should not depend on this ever running.
+# What this defends against is the one rule that has no other home — the expiry
+# policy on daily/. Without it the bucket grows by ~90 MB a day forever, so the
+# rule is worth stating in version control rather than living only in a
+# settings page nobody opens again.
+#
+# It also prints what is actually in the bucket, which answers "is there a
+# backup for yesterday?" without needing the dashboard at all.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  housekeeping:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.R2_BACKUP_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: signal-desk-backups
+    steps:
+      # Thirty daily snapshots answer "yesterday broke, roll back a day";
+      # monthly/ carries no rule, so the twelve monthly ones stay for good.
+      - name: Expire daily/ after thirty days
+        run: |
+          set -euo pipefail
+          cat > lifecycle.json <<'JSON'
+          {
+            "rules": [
+              {
+                "id": "expire-daily-after-30-days",
+                "enabled": true,
+                "conditions": { "prefix": "daily/" },
+                "deleteObjectsTransition": {
+                  "condition": { "type": "Age", "maxAge": 2592000 }
+                }
+              }
+            ]
+          }
+          JSON
+          curl -sS -X PUT \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data @lifecycle.json \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/r2/buckets/$BUCKET/lifecycle" \
+            -o response.json
+          cat response.json
+          jq -e '.success == true' response.json > /dev/null
+
+      - name: Read the rule back
+        run: |
+          set -euo pipefail
+          curl -sS -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/r2/buckets/$BUCKET/lifecycle" \
+            | jq -e '.result'
+
+      - name: List the bucket
+        run: |
+          set -euo pipefail
+          curl -sS -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/r2/buckets/$BUCKET/objects?per_page=200" \
+            | jq -r 'if .success then (.result[] | "\(.uploaded // "-")  \(.size // 0)  \(.key)") else (.errors | tostring) end'
