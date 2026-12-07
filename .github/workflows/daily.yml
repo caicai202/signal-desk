@@ -5,8 +5,14 @@ name: Daily build & deploy
 # static site -> Cloudflare Pages.
 on:
   schedule:
-    # 06:30 UTC = 14:30 Beijing / 22:30 ET previous day — before US morning reads.
-    - cron: '30 6 * * *'
+    # 21:30 UTC = 05:30 Beijing. Deliberately early, not late: GitHub queues
+    # scheduled workflows under load and this repo measured drift of 1h28m to
+    # 13h05m across 11-30..12-06, always late. Asking for 06:30 UTC (14:30
+    # Beijing) therefore delivered at 15:10..15:51 UTC — past the US morning it
+    # was meant to precede. Asking nine hours earlier absorbs that drift: on a
+    # healthy queue the build simply runs the evening before, and on a bad one
+    # it still lands before 06:30 UTC. Revisit if drift ever exceeds 14h.
+    - cron: '30 21 * * *'
   workflow_dispatch:  # manual trigger for testing / clean rebuilds
     inputs:
       purge:
