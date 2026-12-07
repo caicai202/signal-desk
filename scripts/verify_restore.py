@@ -81,8 +81,13 @@ def check_images(path: Path, manifest: dict[str, str]) -> bool:
         return False
 
     # 打包时是 tar -czf … -C data images，所以成员路径必须以 images/ 开头；
-    # 否则恢复出来会散在目标目录里，而不是落回 data/images。
-    stray = [m.name for m in members if not m.name.startswith("images/")]
+    # 否则恢复出来会散在目标目录里，而不是落回 data/images。目录自身的条目叫
+    # "images"，不带斜杠，是合法的，单独放行。
+    stray = [
+        m.name
+        for m in members
+        if m.name != "images" and not m.name.startswith("images/")
+    ]
     if stray:
         preview = "、".join(stray[:3])
         print(f"::error::图片包里有 {len(stray)} 个成员不在 images/ 下：{preview}", flush=True)
