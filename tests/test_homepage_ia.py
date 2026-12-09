@@ -17,14 +17,17 @@ from __future__ import annotations
 import json
 import html
 import re
+import shutil
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from src.config import Settings
 from src.site import SiteGenerator
+import src.site.generator as generator_module
 from src.site.generator import MIN_HUB_WORDS, visible_words
 from src.pipeline.rewrite import CATEGORY_FRAME
 from src.storage import Brief, Database, Entity, Event, EventEntity
@@ -383,6 +386,66 @@ class TestEmptyArchive(unittest.TestCase):
         page = (self.out / "latest" / "index.html").read_text(encoding="utf-8")
         self.assertIn("No dispatches have been published yet.", page)
         self.assertNotIn('<article class="story">', page)
+
+
+class TestBrandLogoIntegrity(unittest.TestCase):
+    """Organization.logo must resolve on the deployed site, not just locally.
+
+    The first version of the logo assertion checked that a file existed after a
+    local build. That passes on a machine which happens to have the asset and
+    fails in CI, where checkout only has what git tracks — which is exactly what
+    happened: `brand/logo-512.png` was gitignored, so the deployed markup would
+    have pointed at a 404. These two tests pin both halves of the fix.
+    """
+
+    def build(self, root: Path, logo: str, brand_dir: Path) -> Path:
+        db = Database(root / "signals.db")
+        settings = Settings(
+            root=root,
+            site={"name": "Signal Desk", "tagline": "The business of AI, tracked.",
+                  "description": "A test archive.", "language": "en-US",
+                  "logo": logo},
+            navigation=[], entities={},
+            adsense={"enabled": False, "publisher_id": "", "slots": {}},
+            monetization={}, site_url="https://sift.example.com",
+            db_path=root / "signals.db", out_dir=root / "out",
+        )
+        try:
+            with mock.patch("src.site.generator.BRAND_DIR", brand_dir):
+                SiteGenerator(settings, db).generate()
+        finally:
+            # Windows keeps the file locked until the engine lets go, and the
+            # temp directory is removed by the caller.
+            db.engine.dispose()
+        return root / "out"
+
+    def test_build_fails_when_the_configured_logo_is_missing(self):
+        """Silently skipping the copy ships markup that claims a logo we do not serve."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            empty = root / "brand"
+            empty.mkdir()
+            with self.assertRaises(RuntimeError) as caught:
+                self.build(root, "/logo-512.png", empty)
+            self.assertIn("logo-512.png", str(caught.exception))
+
+    def test_the_written_file_matches_the_url_in_structured_data(self):
+        real_brand = Path(generator_module.__file__).resolve().parents[2] / "brand"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            brand = root / "brand"
+            brand.mkdir()
+            shutil.copy2(real_brand / "logo-512.png", brand / "brand-mark.png")
+            out = self.build(root, "/brand-mark.png", brand)
+            self.assertTrue((out / "brand-mark.png").is_file(),
+                            "the configured file name is what has to be written")
+            self.assertFalse((out / "logo-512.png").exists(),
+                             "a hard-coded output name would 404 against this config")
+            page = (out / "index.html").read_text(encoding="utf-8")
+            block = re.search(
+                r'(?s)<script type="application/ld\+json">(.*?)</script>', page).group(1)
+            org = {n["@type"]: n for n in json.loads(block)["@graph"]}["Organization"]
+            self.assertEqual(org["logo"]["url"], "https://sift.example.com/brand-mark.png")
 
 
 if __name__ == "__main__":
