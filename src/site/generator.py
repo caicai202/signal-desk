@@ -912,6 +912,21 @@ class SiteGenerator:
 
         # Index pages — only entities that have a real dossier page.        # The products listing is emitted only when product pages are enabled,
         # so an empty directory never becomes a crawlable dead end.
+        # Every directory page links the other directories. Without this the
+        # /people/ listing had no inbound <a> at all: the dossiers under it were
+        # linked from events, the index itself from nothing. Cheaper than a
+        # sixth nav item, and it makes the two entity indexes reachable from
+        # each other instead of from the homepage only.
+        directory_links = []
+        for kind, folder in KIND_DIRS.items():
+            if folder == "products" and not publish_products:
+                continue
+            directory_links.append({
+                "label": KIND_LABELS[folder],
+                "path": f"/{folder}/",
+                "count": sum(1 for e in entities if e.kind == kind and has_page(e.id)),
+            })
+
         for kind, folder in KIND_DIRS.items():
             if folder == "products" and not publish_products:
                 continue
@@ -919,6 +934,7 @@ class SiteGenerator:
                 **base_ctx,
                 "title": KIND_LABELS[folder],
                 "entities": [e for e in entities if e.kind == kind and has_page(e.id)],
+                "directories": [d for d in directory_links if d["path"] != f"/{folder}/"],
             })
 
         # Trends page — indexable statistics

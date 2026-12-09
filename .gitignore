@@ -39,3 +39,6 @@ research/
 # Discarded logo drafts (the 1250x250 wordmark is brand/logo-5x1.png)
 brand/logo.png
 brand/logo-512.png
+
+# production snapshot pulled for link-graph audits
+_prod/

@@ -12,4 +12,10 @@
 {% endfor %}
 </div>
 {% if not entities %}<p style="color:var(--muted)">Nothing here yet.</p>{% endif %}
+{% if directories %}
+<div style="border-top:1px solid var(--ink);margin-top:28px;padding-top:12px;font-size:12px;color:var(--muted)">
+Also by entity:
+{% for d in directories %}<a href="{{ d.path }}" style="color:var(--link);font-weight:600">{{ d.label }}</a> ({{ d.count }}){% if not loop.last %} &nbsp;·&nbsp; {% endif %}{% endfor %}
+</div>
+{% endif %}
 {% endblock %}

@@ -8,6 +8,7 @@ Usage (from project root, with .venv active):
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import sys
 from pathlib import Path
@@ -45,9 +46,18 @@ def main() -> None:
     parser.add_argument("--no-images", action="store_true", help="Skip fetching original og:images")
     parser.add_argument("--publish-ids", nargs="*", help="Rewrite/publish only these draft event ids")
     parser.add_argument("--briefs", action="store_true", help="Generate entity deep-dive briefs")
+    parser.add_argument("--db", help="Archive to render (default: data/signals.db)")
+    parser.add_argument("--out", help="Output directory (default: out)")
     args = parser.parse_args()
 
     settings = Settings.load()
+    # A production snapshot has to be renderable without swapping the working
+    # copy of data/signals.db: the link-graph audit is only meaningful against
+    # the archive that is actually live.
+    if args.db:
+        settings = dataclasses.replace(settings, db_path=Path(args.db))
+    if args.out:
+        settings = dataclasses.replace(settings, out_dir=Path(args.out))
     db = Database(settings.db_path)
 
     report = None

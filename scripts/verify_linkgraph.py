@@ -8,11 +8,14 @@ comes out. Two failures only show up in the built directory:
 
 Both are invisible to a render test and fatal to crawl discovery, so this
 script reads `out/` the way a crawler would — plain `<a href>` only — and
-prints an inbound count for every page the sitemap submits, plus any page in
-the build that nothing links to.
+reports, for every URL the sitemap submits, how many **distinct pages** link to
+it and which ones. Links are resolved through the filesystem rather than by
+string comparison, so `/briefs/nvidia`, `/briefs/nvidia/`, `briefs/nvidia` and
+`https://host/briefs/nvidia` all count once.
 
     python scripts/verify_linkgraph.py --out out
-    python scripts/verify_linkgraph.py --out out --fail-on-orphans
+    python scripts/verify_linkgraph.py --out out --sources
+    python scripts/verify_linkgraph.py --out out --min-inbound 2 --fail-on-orphans
 """
 from __future__ import annotations
 
@@ -25,7 +28,7 @@ from urllib.parse import urlsplit
 
 HREF = re.compile(r'<a\b[^>]*?\bhref="([^"]+)"', re.I)
 LOC = re.compile(r"<loc>(.*?)</loc>")
-MAIN = re.compile(r"(?s)<main\b.*?</main>")
+SCRIPT_BLOCK = re.compile(r"(?s)<(script|style)\b.*?</\1>")
 
 
 def pretty(rel: str) -> str:
@@ -38,28 +41,34 @@ def pretty(rel: str) -> str:
     return "/" + rel
 
 
-def normalise(href: str) -> str | None:
-    """The URL a crawler would follow, or None when it is not a page link."""
+def resolve(href: str, base: str) -> str | None:
+    """The path a crawler would request, or None when it is not a page link.
+
+    Relative, root-relative and absolute forms all arrive here; same-origin
+    absolute URLs are kept and off-site ones are left to fail the file lookup,
+    which is the same outcome as a crawler refusing to follow them.
+    """
     href = href.split("#", 1)[0].split("?", 1)[0].strip()
-    if not href or href.startswith(("mailto:", "javascript:", "tel:", "data:")):
+    if not href or href.startswith(("mailto:", "javascript:", "tel:", "data:", "//")):
         return None
-    if href.startswith("http://") or href.startswith("https://"):
-        return None  # off-site: counted separately, never a discovery path
-    if href.startswith("//"):
-        return None
-    if not href.startswith("/"):
-        return None
-    return href
+    if href.startswith(("http://", "https://")):
+        path = urlsplit(href).path or "/"
+        return path
+    if href.startswith("/"):
+        return href
+    # relative to the directory of the page that carries it
+    base_dir = base.rsplit("/", 1)[0] or ""
+    return base_dir + "/" + href
 
 
-def url_to_file(out: Path, url: str) -> Path | None:
+def url_to_key(out: Path, url: str) -> str | None:
     rel = url.lstrip("/")
     candidates = [out / rel, out / rel / "index.html"]
     if rel and not rel.endswith(".html"):
         candidates.append(out / (rel + ".html"))
     for candidate in candidates:
         if candidate.is_file() and candidate.suffix == ".html":
-            return candidate
+            return pretty(str(candidate.relative_to(out)).replace("\\", "/"))
     return None
 
 
@@ -68,24 +77,25 @@ def build_graph(out: Path):
              for p in out.rglob("*.html")}
     inbound: dict[str, set[str]] = defaultdict(set)
     for url, path in pages.items():
-        html = path.read_text(encoding="utf-8", errors="ignore")
-        # Whole document, not just <main>: footer and nav links are followable
-        # and are exactly how the transparency pages stay reachable.
-        html = re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", html)
+        html = SCRIPT_BLOCK.sub(" ", path.read_text(encoding="utf-8", errors="ignore"))
         for href in HREF.findall(html):
-            target = normalise(href)
+            target = resolve(href, url)
             if target is None:
                 continue
-            if url_to_file(out, target) is None:
+            key = url_to_key(out, target)
+            if key is None or key == url:  # dead link, or a page linking itself
                 continue
-            if target != url:
-                inbound[target].add(url)
+            inbound[key].add(url)
     return pages, inbound
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="out")
+    ap.add_argument("--sources", action="store_true",
+                    help="print the linking pages for every submitted URL")
+    ap.add_argument("--min-inbound", type=int, default=1,
+                    help="inbound pages required before a URL is called healthy")
     ap.add_argument("--fail-on-orphans", action="store_true")
     args = ap.parse_args()
     out = Path(args.out)
@@ -95,51 +105,53 @@ def main() -> int:
     print(f"pages: {len(pages)}")
 
     sitemap = out / "sitemap.xml"
-    submitted = [u.strip() for u in LOC.findall(sitemap.read_text(encoding="utf-8"))] \
-        if sitemap.exists() else []
-    # <loc> is absolute; the graph is keyed by path.
-    submitted = [urlsplit(u).path or "/" for u in submitted]
+    submitted = []
+    if sitemap.exists():
+        submitted = [urlsplit(u.strip()).path or "/"
+                     for u in LOC.findall(sitemap.read_text(encoding="utf-8"))]
     print(f"sitemap urls: {len(submitted)}")
 
     missing, starved = [], []
     for url in submitted:
-        if url_to_file(out, url) is None:
+        key = url_to_key(out, url)
+        if key is None:
             missing.append(url)
             continue
-        sources = inbound.get(url, set())
-        if not sources:
-            starved.append(url)
+        sources = sorted(inbound.get(key, set()))
+        if len(sources) < args.min_inbound:
+            starved.append((url, sources))
+        if args.sources:
+            print(f"  {url:<30} inbound={len(sources)}")
+            for src in sources:
+                print(f"      from {src}")
     if missing:
         print("MISSING (submitted, no file):")
         for url in missing:
             print("  ", url)
     if starved:
-        print("NO INBOUND (submitted, nothing links to it):")
-        for url in starved:
-            print("  ", url)
+        print(f"WEAK (< {args.min_inbound} distinct inbound pages):")
+        for url, sources in starved:
+            print(f"   {url}  from {sources or 'nowhere'}")
 
     briefs = sorted(u for u in pages if u.startswith("/briefs/") and u != "/briefs/")
     print(f"deep pages: {len(briefs)}")
-    weak = []
     for url in briefs:
         sources = sorted(inbound.get(url, set()))
-        flag = "" if len(sources) >= 2 else "  <-- thin"
-        if len(sources) < 2:
-            weak.append(url)
-        print(f"  {url:<34} inbound={len(sources):<3}{flag}")
-        for src in sources[:4]:
-            print(f"      from {src}")
+        print(f"  {url:<34} inbound={len(sources)}")
+        if args.sources:
+            for src in sources:
+                print(f"      from {src}")
 
-    orphans = [u for u in pages
-               if u not in ("/",) and not inbound.get(u) and u not in submitted]
+    orphans = sorted(u for u in pages
+                     if u != "/" and not inbound.get(u))
     if orphans:
-        print(f"orphans in build (no inbound, not submitted): {len(orphans)}")
-        for url in sorted(orphans)[:15]:
+        print(f"pages with no inbound link: {len(orphans)}")
+        for url in orphans[:20]:
             print("  ", url)
 
     ok = not missing and not starved
     print("RESULT:", "ok" if ok else "problems found")
-    if args.fail_on_orphans and (missing or starved):
+    if args.fail_on_orphans and not ok:
         return 1
     return 0
 

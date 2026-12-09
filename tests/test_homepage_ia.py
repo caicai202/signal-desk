@@ -252,6 +252,17 @@ class TestDeepPageDiscovery(HomepageFixture):
                 continue
             self.assertIn(f'href="/briefs/{path.stem}"', index)
 
+    def test_entity_directories_link_each_other(self):
+        """The /people/ index was an orphan: its dossiers were linked from
+        events, the index itself from nowhere and not from the sitemap, so a
+        crawler could index every person and never the page that lists them."""
+        if not (self.out / "people" / "index.html").exists():
+            self.skipTest("fixture has no person directory")
+        self.assertIn('href="/people/"', self.read("companies/index.html"))
+        sources = self.graph().get("/people", set())
+        self.assertTrue(sources, "/people is linked from no page at all")
+        self.assertNotEqual(sources, {"/people"}, "self-link is not discovery")
+
     def test_deep_pages_are_not_reachable_only_through_javascript(self):
         """No `<a>` count above may come from a script: the graph is built from
         static HTML only, so a JS-only link simply does not appear in it."""
