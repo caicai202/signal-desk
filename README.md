@@ -229,11 +229,14 @@ python cleanup_db.py data/signals.db --apply
 
 ## 云端每日自动运行（GitHub Actions + Cloudflare Pages）
 
-`.github/workflows/daily.yml` 已配好：每天 06:30 UTC（北京时间 14:30）在 GitHub 的无代理 runner 上跑完整流水线，再发布到 Cloudflare Pages。**本地代理会 502 的 7 个 Google News 定向源，在 GitHub runner 上正常。**
+`.github/workflows/daily.yml` 已配好：定时任务写在 **21:30 UTC（北京时间 05:30）**，在 GitHub 的无代理 runner 上跑完整流水线，再发布到 Cloudflare Pages。**本地代理会 502 的 7 个 Google News 定向源，在 GitHub runner 上正常。**
+
+> **为什么不是 06:30 UTC**：GitHub 的定时任务在高峰期排队，本仓库 11-30 至 12-06 实测延迟 1h28m～13h05m，且几乎总是迟到。按 06:30 UTC（北京 14:30）申请，实际落点在 15:10～15:51 UTC——已经错过它本该领先的美国早间。提前九小时申请，队列健康时前一晚就跑完，队列拥堵时也仍落在 06:30 UTC 之前。延迟若超过 14h 再重新评估。
 
 关键点：
 - **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。restore 与 save 拆成两步（`cache/restore` + `cache/save`），保存前先跑 `scripts/verify_archive.py` 校验归档，部署失败也照常保存；`purge`（空库重建）同样走校验并在 pipeline 跑完后保存新快照，否则下一次又会把旧缓存恢复回来。
-- **先跑门禁测试**：`python -m unittest discover -s tests`（67 项），实体词表、来源白名单、外键级联、清理计划、URL 规范化、清缓存降级任何一处回归都会在部署前失败。
+- **异地备份（R2）**：每日构建把快照推到 Cloudflare R2 的 `signal-desk-backups`（`daily/` 前缀），与 GitHub cache 完全解耦——cache 会被覆盖、会过期，R2 上的那份才是"昨天坏了能回滚一天"的凭据。`scripts/verify_restore.py` 会把备份真的下载回来校验表结构，不只比对文件存在。`r2-maintenance.yml` 只手动触发，负责声明 `daily/` 的三十天过期规则并打印桶里实际有哪些对象（`monthly/` 无过期规则，长期保留）。
+- **先跑门禁测试**：`python -m unittest discover -s tests`（279 项），实体词表、来源白名单、外键级联、清理计划、URL 规范化、清缓存降级、证据可追溯任何一处回归都会在部署前失败。
 - **构建前对账**：`cleanup_db.py --apply` 幂等执行，干净库不写任何东西；失败只告警不阻断，渲染期门禁仍然兜底。
 - **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
 - **部署后清 CDN 缓存**：`scripts/purge_cache.py` 调用 Cloudflare Cache Purge API 清掉 zone 缓存。Pages 部署只替换文件，不会主动让"已删除 URL"的旧边缘响应失效（旧垃圾实体页、改版前的 sitemap 会继续按 7 天 TTL 返回），所以部署后必须清一次。脚本优先读 `CLOUDFLARE_ZONE_ID`，否则按 `SITE_URL` 自动发现 zone；**任何失败只发 `::warning::` 并退出 0，绝不阻断部署**。
