@@ -61,6 +61,11 @@ Rules:
   "Bloomberg reported on December 3 that the round closed at $2.1 billion". One
   attribution per section is enough; do not stack outlets into a list, and never
   cite an outlet that is not in the EVENTS list.
+- Vary the attribution. "X reported on <date> that" is a fine sentence once. Used
+  to open eight sections in a row it is as visible as any other machine tell:
+  fold the outlet into the clause ("the round closed at $2.1 billion, per
+  Bloomberg's December 3 report"), or keep it at the end of the sentence. No
+  outlet should be named more than twice in the whole piece.
 - Synthesize; do not walk the events in order. One event per paragraph is a
   summary, not analysis.
 - Write like an analyst with a position, not a press release. No marketing
