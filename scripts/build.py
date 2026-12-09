@@ -11,6 +11,7 @@ import argparse
 import dataclasses
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +38,47 @@ def _emit_health(signals, annotate: bool) -> None:
                 print(f"::warning title=Signal Desk health::{s.message}")
 
 
+@contextmanager
+def snapshot_database(source: Path):
+    """Yield a consistent, read-only-safe copy of an archive, and clean up after.
+
+    `copy2` is the wrong primitive here: rows committed but not yet
+    checkpointed live in `<db>-wal`, so a bare file copy can return a database
+    missing the newest transactions. SQLite's backup API reads through the WAL.
+
+    The source is opened read-only through a `file:` URI, and the path is
+    percent-encoded first — a directory called `a?b` or `100%` would otherwise
+    be parsed as URI syntax (`?mode=ro`, escapes) instead of as a filename.
+    The temporary directory is removed on the way out, including on failure, so
+    repeated audits do not litter the temp dir.
+    """
+    import shutil
+    import sqlite3
+    import tempfile
+    from urllib.parse import quote
+
+    source = Path(source)
+    if not source.is_file():
+        raise SystemExit(f"--db {source} does not exist")
+    workdir = Path(tempfile.mkdtemp(prefix="signal-desk-render-"))
+    try:
+        target = workdir / "render.db"
+        uri = "file:" + quote(source.as_posix(), safe="/:") + "?mode=ro"
+        src = sqlite3.connect(uri, uri=True)
+        try:
+            dst = sqlite3.connect(target)
+            try:
+                with dst:
+                    src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        yield target
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the Signal Desk static site")
     parser.add_argument("--seed", action="store_true", help="Use offline sample data")
@@ -51,13 +93,20 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings.load()
-    # A production snapshot has to be renderable without swapping the working
-    # copy of data/signals.db: the link-graph audit is only meaningful against
-    # the archive that is actually live.
-    if args.db:
-        settings = dataclasses.replace(settings, db_path=Path(args.db))
     if args.out:
         settings = dataclasses.replace(settings, out_dir=Path(args.out))
+    # A production snapshot has to be renderable without swapping the working
+    # copy of data/signals.db: the link-graph audit is only meaningful against
+    # the archive that is actually live. Database opens read-write and runs
+    # create_all, so the evidence file is never handed to it directly.
+    if args.db:
+        with snapshot_database(Path(args.db)) as snapshot:
+            _build(dataclasses.replace(settings, db_path=snapshot), args)
+        return
+    _build(settings, args)
+
+
+def _build(settings: Settings, args) -> None:
     db = Database(settings.db_path)
 
     report = None

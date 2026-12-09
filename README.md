@@ -356,3 +356,18 @@ python verify_urls.py --out out --site-url https://sift.ccwu.cc
 配套：新增 `/latest/`（完整时间线，列出全部 dispatch，首页只放 12 条，任何被移出首页的事件都还在这一页），导航 `Latest` 指向 `/latest/`；`/latest/` 进 sitemap 但同样受 `MIN_HUB_WORDS` 约束。
 
 测试：279 → 299（新增 `tests/test_homepage_ia.py` 20 条，锁死结构化数据、标题来源、首页选择上限、`/latest/` 完整性、canonical/sitemap/feed/ads 不受影响）。
+
+### 发布前审计：链接图与生产快照
+
+`scripts/verify_linkgraph.py` 读构建目录，只认静态 `<a href>`，按完整 origin（scheme + host + 有效端口）区分站内外，对每个 sitemap URL 报入站来源页面数，并分类 `DUPLICATE` / `INVALID` / `FOREIGN` / `MISSING` / `WEAK`。`--site-url`（默认取 `$SITE_URL`）是权威 origin，sitemap 不能扩张允许集合。对生产快照审计：
+
+```bash
+SITE_URL=https://sift.ccwu.cc python scripts/build.py --build-only --no-images \
+  --db _prod/.../signals.db --out out_prod
+SITE_URL=https://sift.ccwu.cc python scripts/verify_linkgraph.py --out out_prod \
+  --min-inbound 2 --fail-on-orphans
+```
+
+`--db` 用 SQLite backup API 取一致性快照（WAL 中未 checkpoint 的事务也会包含），在临时目录副本上渲染，源库只读打开、结束后删除临时目录。
+
+**preview 部署的预期 FOREIGN**：`--site-url` 默认是正式站 `https://sift.ccwu.cc`。如果产物其实来自 `*.pages.dev`（sitemap 写的是 preview 域），审计会报 FOREIGN——这是在说"当前构建不是正式 canonical origin"，不是链接图回归故障。此时要么不带 `--site-url` 跑（要求 sitemap 只有一个 origin），要么把这些 FOREIGN 行当预期结果读。
