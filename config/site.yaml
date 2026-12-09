@@ -5,6 +5,23 @@ site:
     A searchable record of deals, launches, people and policy in the AI industry.
     Updated daily, organized by company and topic.
   language: en-US
+  # What the site is, in the words a search result can act on. `seo_title` and
+  # `seo_description` are used only by the homepage; `positioning` is the h1.
+  # The brand slogan stays in `tagline` for the masthead and feed titles —
+  # "The business of AI, tracked" is a fine motto and a poor search listing.
+  seo_title: "AI Industry Intelligence: Deals, Funding & Launches | Signal Desk"
+  seo_description: >-
+    Track the business of AI — funding rounds, acquisitions, product launches,
+    company moves and the people shaping the industry, each event dated and
+    sourced.
+  positioning: AI industry intelligence — deals, funding and launches
+  # Brand mark for the Organization markup. Committed under brand/ and copied
+  # to the site root by the build, so the URL in structured data always resolves.
+  logo: /logo-512.png
+  # Only verifiable profiles. Anything guessed here would be a false ownership
+  # claim in structured data, so the list stays short on purpose.
+  same_as:
+    - https://github.com/caicai202/signal-desk
   # Real origin. The SITE_URL environment variable still wins at build time
   # (GitHub Actions sets it to the Pages/custom domain), but the fallback must
   # be the live site: canonical, sitemap and og:url are all derived from it.
@@ -25,7 +42,7 @@ site:
 # an ad reviewer — should judge the site by.
 navigation:
   - {label: Analysis, path: /briefs/}
-  - {label: Latest, path: /}
+  - {label: Latest, path: /latest/}
   - {label: Data, path: /data/}
   - {label: Companies, path: /companies/}
   - {label: Topics, path: /topics/}

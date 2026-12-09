@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Latest AI industry dispatches — {{ site.name }}{% endblock %}
+{% block description %}Every event in the Signal Desk archive, newest first: financings, launches, executive moves, chip policy and the deals behind them, each dated and linked to the publisher that reported it.{% endblock %}
+{% block og_title %}Latest AI industry dispatches — {{ site.name }}{% endblock %}
+{% block content %}
+
+<div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:8px">
+<div class="kicker">Full chronology</div>
+<h1 style="margin-top:8px">Every dispatch, newest first</h1>
+<p class="lede">{{ total }} events in the archive, listed in the order they were filed. The homepage carries an edited selection; this page is the record — nothing drops out of it. For the argument on top of the record, start at <a href="/briefs/" style="color:var(--link)">the deep dives</a>.</p>
+<div class="statline" style="font-size:11.5px;color:var(--muted);margin-top:10px"><b>{{ this_week }}</b> filed in the last seven days &nbsp;·&nbsp; <a href="/feed.xml" style="color:var(--link);font-weight:600">RSS →</a></div>
+</div>
+
+<div id="archive">
+{% for ev in events %}
+<article class="story">
+<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
+<h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
+{% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
+{% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
+</article>
+{% endfor %}
+</div>
+
+{% endblock %}

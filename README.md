@@ -342,3 +342,17 @@ python verify_urls.py --out out --site-url https://sift.ccwu.cc
 
 **还没做、需要人工决策的**：真实 AdSense publisher ID 与广告位、newsletter 服务商（Buttondown / beehiiv / MailerLite）的表单 action、EEA/UK 流量的同意管理平台（Google 认证 CMP，AdSense 对欧洲流量强制要求）。这三项都无法用代码替代。
 
+
+## 2026-12-09 首页改为"编辑首页"，新增 /latest/ 与品牌实体
+
+索引复核发现：首页是 Google 唯一认识的 URL（2026-07 抓取一次），判定为"已抓取 - 尚未编入索引"；13 个深页在 GSC 里显示"Google 无法识别此网址"。原因是发现链断裂——首页未被收录、sitemap 从未被成功读取（12-06 的 MIME 事故已修好，但 Google 尚未重读）。技术层已经没有硬伤，问题在首页本身不像一个值得收录的页面。
+
+改动三件，全部本地、未部署：
+
+1. **结构化数据**：首页新增一段 JSON-LD `@graph`，Organization 与 WebSite 通过 `@id` 关联，Organization 带 logo（`/logo-512.png`，构建时从 `brand/` 复制到站点根）与 `sameAs`（只放 `config/site.yaml` 里手写、可打开的档案，当前只有 GitHub 仓库）。没有搜索 URL，所以不写 SearchAction——站点搜索是纯前端的，编一个 `/search?q=` 就是假声明。
+2. **首页信息架构**：从"全量事件流"改成三层——Featured intelligence（4 篇深页）→ The lead dispatch + Latest developments（12 条）→ By the numbers；侧栏换成 Company intelligence / Topics / About。当天首页可见正文从 3,867 词 / 180 条内链降到约 1,000 词 / 73 条，事件链接 80 → 14。
+3. **Title / Description / H1**：`site.seo_title`、`site.seo_description`、`site.positioning` 三个配置项，只被首页使用；品牌口号继续留在 `tagline` 里给顶栏和 feed 用。
+
+配套：新增 `/latest/`（完整时间线，列出全部 dispatch，首页只放 12 条，任何被移出首页的事件都还在这一页），导航 `Latest` 指向 `/latest/`；`/latest/` 进 sitemap 但同样受 `MIN_HUB_WORDS` 约束。
+
+测试：279 → 299（新增 `tests/test_homepage_ia.py` 20 条，锁死结构化数据、标题来源、首页选择上限、`/latest/` 完整性、canonical/sitemap/feed/ads 不受影响）。

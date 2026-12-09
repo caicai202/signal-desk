@@ -214,9 +214,9 @@ class TestIndexability(GeneratedSiteBase):
 class TestDeepPageFirst(GeneratedSiteBase):
     def test_analysis_leads_the_homepage(self):
         home = self.read("index.html")
-        self.assertIn("Latest analysis", home)
+        self.assertIn("Featured intelligence", home)
         self.assertLess(
-            home.index("Latest analysis"), home.index("The lead dispatch"),
+            home.index("Featured intelligence"), home.index("The lead dispatch"),
             "the analysis block must precede the dispatch lead",
         )
 

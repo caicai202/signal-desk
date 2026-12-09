@@ -479,6 +479,12 @@ class SiteGenerator:
         image_src = self.settings.db_path.parent / "images"
         if image_src.exists():
             shutil.copytree(image_src, self.out / "images", dirs_exist_ok=True)
+        # Brand mark referenced by the homepage Organization markup. Kept out of
+        # data/images (that folder is gitignored event art) and copied from the
+        # committed brand folder so the URL in structured data always resolves.
+        brand_logo = Path(__file__).resolve().parents[2] / "brand" / "logo-512.png"
+        if brand_logo.exists():
+            shutil.copy2(brand_logo, self.out / "logo-512.png")
 
         with self.db.session() as s:
             events = list(s.scalars(
@@ -777,21 +783,36 @@ class SiteGenerator:
             "updated": now.strftime("%B %d, %Y"),
         }
 
-        # Homepage — analysis first, the wire second. A reader (and a reviewer)
-        # should meet an argument on arrival, not a list of restated headlines.
+        # Homepage — an edited front page, not a firehose. Three layers on
+        # purpose: the argument (deep dives), the newest judgement (the lead
+        # dispatch plus a short run of dispatches), then the standing structure
+        # (companies, topics, counts). The full chronology lives on /latest/,
+        # so trimming the homepage does not strand any dispatch: everything the
+        # homepage used to link directly is one click deeper, on a page whose
+        # only job is to list it.
+        topic_links = [
+            (e, entity_stats[e.id]["count"])
+            for e in entities
+            if e.kind == "topic" and has_page(e.id)
+        ]
+        topic_links.sort(key=lambda x: x[1], reverse=True)
         self._write("index.html", "index.html", {
             **base_ctx,
-            "events": events[:80],
+            "events": events[:14],
+            "latest_total": len(events),
             "analysis": analysis[:4],
+            "brief_total": len(brief_entities),
             "featured": featured,
             "why_lead": why_lead,
             "featured_coverage": _coverage_count(featured, entities_by_event, events_by_entity) if featured else 0,
             "total": len(events),
             "trending": trending,
+            "topics": topic_links[:8],
             "categories": category_counts.most_common(),
             "this_week": this_week,
             "funding": funding,
             "coverage": coverage,
+            "site_jsonld": _site_jsonld(self.settings),
             "search_json": json.dumps(search_index, ensure_ascii=False),
         })
 
@@ -877,8 +898,19 @@ class SiteGenerator:
             ],
         })
 
-        # Index pages — only entities that have a real dossier page.
-        # The products listing is emitted only when product pages are enabled,
+        # Full chronology. The homepage is an edited selection now, so the page
+        # that carries every dispatch has to exist and be linked from it. This
+        # is the guarantee that trimming the front page never strands a story:
+        # anything dropped from the homepage is one click away here.
+        (self.out / "latest").mkdir(parents=True, exist_ok=True)
+        self._write("latest/index.html", "latest.html", {
+            **base_ctx,
+            "events": events,
+            "total": len(events),
+            "this_week": this_week,
+        })
+
+        # Index pages — only entities that have a real dossier page.        # The products listing is emitted only when product pages are enabled,
         # so an empty directory never becomes a crawlable dead end.
         for kind, folder in KIND_DIRS.items():
             if folder == "products" and not publish_products:
@@ -965,6 +997,12 @@ class SiteGenerator:
         # that decides a dossier's place is read back off the rendered file
         # rather than estimated from the archive.
         urls = ["/", "/briefs/", "/data/", "/data/funding/", "/data/coverage/", "/trending/"]
+        # /latest/ is the archive's front door, but it is still a list: submit it
+        # only once it carries enough text to be worth a slot, the same rule the
+        # dossiers live under. A small archive keeps the page reachable without
+        # asking Google to index a stub.
+        if visible_words(self.out / "latest" / "index.html") >= MIN_HUB_WORDS:
+            urls.insert(1, "/latest/")
         urls += [p["path"] for p in STATIC_PAGES.values()]
         urls += [page_url("briefs", ent.slug) for _, ent in brief_entities]
         for e in entities:
@@ -1091,6 +1129,71 @@ def _date_filter(value):
     if isinstance(value, datetime):
         return value.strftime("%b %d, %Y")
     return str(value or "")
+
+
+def _site_jsonld(settings: Settings) -> str:
+    """Who publishes this site, as one graph rather than three orphan nodes.
+
+    The homepage previously carried no structured data at all: a crawler could
+    read every page but had no machine-readable statement that "Signal Desk" is
+    an organisation with a site, a logo and a repository. Organization and
+    WebSite are joined by @id so a consumer of the graph resolves one entity
+    instead of guessing that two same-named nodes are the same thing.
+
+    `sameAs` is emitted only for profiles that actually exist and can be opened
+    (config/site.yaml `site.same_as`). Padding the field with guessed handles
+    would be a false claim about ownership, so it stays empty when unset.
+    """
+    base = settings.site_url.rstrip("/")
+    site = settings.site or {}
+    name = site.get("name", "")
+    logo_path = site.get("logo") or "/logo-512.png"
+    same_as = [u.strip() for u in (site.get("same_as") or []) if str(u).strip()]
+
+    organization = {
+        "@type": "Organization",
+        "@id": f"{base}/#organization",
+        "name": name,
+        "url": f"{base}/",
+        "logo": {
+            "@type": "ImageObject",
+            "@id": f"{base}/#logo",
+            "url": f"{base}{logo_path}",
+            "width": 512,
+            "height": 512,
+            "caption": name,
+        },
+    }
+    if same_as:
+        organization["sameAs"] = same_as
+
+    website = {
+        "@type": "WebSite",
+        "@id": f"{base}/#website",
+        "url": f"{base}/",
+        "name": name,
+        "description": re.sub(r"\s+", " ", site.get("description", "")).strip(),
+        "inLanguage": site.get("language", "en-US"),
+        "publisher": {"@id": f"{base}/#organization"},
+    }
+
+    webpage = {
+        "@type": "WebPage",
+        "@id": f"{base}/#webpage",
+        "url": f"{base}/",
+        "name": re.sub(r"\s+", " ", site.get("seo_title") or name).strip(),
+        "description": re.sub(
+            r"\s+", " ", site.get("seo_description") or site.get("description", "")
+        ).strip(),
+        "isPartOf": {"@id": f"{base}/#website"},
+        "about": {"@id": f"{base}/#organization"},
+        "inLanguage": site.get("language", "en-US"),
+    }
+
+    return json.dumps(
+        {"@context": "https://schema.org", "@graph": [organization, website, webpage]},
+        ensure_ascii=False,
+    )
 
 
 def _event_jsonld(ev: Event, settings: Settings) -> str:
