@@ -36,9 +36,11 @@ research/
 .idea/
 .vscode/
 
-# Discarded logo drafts (the 1250x250 wordmark is brand/logo-5x1.png)
+# Discarded logo drafts (the 1250x250 wordmark is brand/logo-5x1.png, and the
+# 512px mark brand/logo-512.png is committed: the build copies it into the site
+# root because Organization.logo has to resolve, so it cannot live only on one
+# developer's disk)
 brand/logo.png
-brand/logo-512.png
 
 # production snapshot pulled for link-graph audits
 _prod/

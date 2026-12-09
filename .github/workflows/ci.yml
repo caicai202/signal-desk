@@ -1,0 +1,39 @@
+name: Tests
+
+# The release gate lives inside daily.yml, which also deploys — so before this
+# workflow existed there was no way to see the suite green on a branch: pushing
+# ran nothing, and dispatching daily.yml on a branch would have pushed that
+# branch's build to production (`--branch=main` is baked into the deploy step).
+# This workflow is the missing piece: tests only, no secrets, no deployment.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Same command daily.yml runs as its gate, so a green here means the
+      # deploy will not stop at the same step for a different reason. No pipe:
+      # `| tail` would make the step's exit status tail's, hiding a red suite.
+      - name: Run tests
+        run: python -m unittest discover -s tests

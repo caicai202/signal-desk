@@ -242,6 +242,11 @@ def sitemap_priority(path: str) -> str:
 #     its own — but they no longer compete for crawl budget.
 MIN_HUB_WORDS = 250
 
+# Where the brand assets the site publishes actually live. A module constant so
+# the build can be pointed at an empty directory in tests: the "logo is missing"
+# path has to be exercised, and deleting the real asset to do it is not a test.
+BRAND_DIR = Path(__file__).resolve().parents[2] / "brand"
+
 _MAIN_BLOCK = re.compile(r"(?s)<main\b.*?</main>")
 _DROP_BLOCKS = re.compile(r"(?s)<(script|style)\b.*?</\1>")
 _TAGS = re.compile(r"<[^>]+>")
@@ -479,12 +484,27 @@ class SiteGenerator:
         image_src = self.settings.db_path.parent / "images"
         if image_src.exists():
             shutil.copytree(image_src, self.out / "images", dirs_exist_ok=True)
-        # Brand mark referenced by the homepage Organization markup. Kept out of
-        # data/images (that folder is gitignored event art) and copied from the
-        # committed brand folder so the URL in structured data always resolves.
-        brand_logo = Path(__file__).resolve().parents[2] / "brand" / "logo-512.png"
-        if brand_logo.exists():
-            shutil.copy2(brand_logo, self.out / "logo-512.png")
+        # Brand mark referenced by the homepage Organization markup. Copied from
+        # the committed brand folder to the site root, so the URL in structured
+        # data resolves on the deployed site and not just on the machine that
+        # built it. A missing source is a build error, never a silent skip: the
+        # alternative is shipping `Organization.logo` pointing at a 404, which
+        # is a false claim about the publisher rather than a cosmetic gap.
+        logo_setting = str((self.settings.site or {}).get("logo") or "").strip()
+        if logo_setting:
+            logo_name = logo_setting.lstrip("/")
+            if not logo_name or "/" in logo_name:
+                raise RuntimeError(
+                    f"site.logo must be a root-relative file name, got {logo_setting!r}"
+                )
+            brand_logo = BRAND_DIR / logo_name
+            if not brand_logo.is_file():
+                raise RuntimeError(
+                    f"site.logo is {logo_setting!r} but {brand_logo} does not exist. "
+                    "Commit the asset (see .gitignore) or remove site.logo; the build "
+                    "will not emit structured data pointing at a missing logo."
+                )
+            shutil.copy2(brand_logo, self.out / logo_name)
 
         with self.db.session() as s:
             events = list(s.scalars(
