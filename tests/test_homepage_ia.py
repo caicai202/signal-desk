@@ -202,6 +202,64 @@ class TestHomepageIsASelection(HomepageFixture):
         self.assertIn('href="/briefs/nvidia"', index)
 
 
+class TestDeepPageDiscovery(HomepageFixture):
+    """A deep page that exists is not the same as a deep page a crawler finds.
+
+    `test_latest_page_carries_every_dispatch` proves no event vanished from the
+    rendered site. It says nothing about whether /briefs/<slug> has an inbound
+    link, which is the thing that decides discovery. So this class reads the
+    built directory the way a crawler would — plain `<a href>`, no JavaScript —
+    and requires at least two independent inbound paths per deep page.
+    """
+
+    LINK = re.compile(r'<a\b[^>]*?\bhref="(/[^"#?]+)"', re.I)
+
+    def graph(self) -> dict[str, set[str]]:
+        inbound: dict[str, set[str]] = {}
+        for path in self.out.rglob("*.html"):
+            url = "/" + str(path.relative_to(self.out)).replace("\\", "/")
+            url = re.sub(r"(^/index\.html$|/index\.html$)", "/", url)
+            url = re.sub(r"\.html$", "", url)
+            page = path.read_text(encoding="utf-8")
+            page = re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", page)
+            for href in self.LINK.findall(page):
+                href = href.rstrip("/") or "/"
+                if href != url.rstrip("/"):
+                    inbound.setdefault(href, set()).add(url.rstrip("/"))
+        return inbound
+
+    def brief_urls(self) -> list[str]:
+        return [
+            f"/briefs/{p.stem}" for p in self.out.glob("briefs/*.html")
+            if p.name != "index.html"
+        ]
+
+    def test_every_deep_page_has_two_inbound_paths(self):
+        inbound = self.graph()
+        briefs = self.brief_urls()
+        self.assertTrue(briefs, "fixture should have produced a deep page")
+        for url in briefs:
+            sources = inbound.get(url, set())
+            self.assertGreaterEqual(
+                len(sources), 2,
+                f"{url} is reachable only from {sorted(sources) or 'nowhere'}",
+            )
+
+    def test_the_analysis_index_links_every_deep_page(self):
+        index = self.read("briefs/index.html")
+        for path in self.out.glob("briefs/*.html"):
+            if path.name == "index.html":
+                continue
+            self.assertIn(f'href="/briefs/{path.stem}"', index)
+
+    def test_deep_pages_are_not_reachable_only_through_javascript(self):
+        """No `<a>` count above may come from a script: the graph is built from
+        static HTML only, so a JS-only link simply does not appear in it."""
+        home = self.homepage()
+        self.assertNotIn("<script>location", home)
+        self.assertRegex(home, r'<a\b[^>]*href="/briefs/')
+
+
 class TestTrimChangedNothingElse(HomepageFixture):
     def test_canonical_is_unchanged(self):
         self.assertIn('rel="canonical" href="https://sift.example.com/"', self.homepage())
