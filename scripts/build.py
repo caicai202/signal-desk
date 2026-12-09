@@ -8,6 +8,7 @@ Usage (from project root, with .venv active):
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -18,6 +19,21 @@ from src.config import Settings  # noqa: E402
 from src.pipeline.run import run_pipeline  # noqa: E402
 from src.site import SiteGenerator  # noqa: E402
 from src.storage import Database  # noqa: E402
+
+
+def _emit_health(signals, annotate: bool) -> None:
+    """Print the run's health, and make warnings visible in the Actions UI.
+
+    Annotations, never a non-zero exit: a stale source or a quiet day must not
+    block the deploy of the archive that did get built.
+    """
+    from src.pipeline.health import format_line
+
+    print(format_line(signals))
+    if annotate:
+        for s in signals:
+            if s.level == "warn":
+                print(f"::warning title=Signal Desk health::{s.message}")
 
 
 def main() -> None:
@@ -33,6 +49,10 @@ def main() -> None:
 
     settings = Settings.load()
     db = Database(settings.db_path)
+
+    report = None
+    status: dict[str, str] = {}
+    pages = 0
 
     if not args.build_only:
         items = None
@@ -65,6 +85,21 @@ def main() -> None:
     generator = SiteGenerator(settings, db)
     pages = generator.generate()
     print(f"[site] generated {pages} pages -> {settings.out_dir}")
+
+    # Only a run that fetched can be judged on fetching; a rebuild is judged on
+    # the archive it rendered and the dossiers it refreshed.
+    from src.pipeline.health import evaluate
+
+    signals = evaluate(
+        fetch_total=len(report.fetch.results) if report and report.fetch else 0,
+        failed_sources=[e.source_name for e in (report.fetch.errors if report and report.fetch else [])],
+        new_events=report.new_events if report else 0,
+        published=report.published if report else 0,
+        held_back=report.held_back if report else 0,
+        briefs=status if args.briefs else None,
+        pages=pages,
+    )
+    _emit_health(signals, annotate=bool(os.environ.get("GITHUB_ACTIONS")))
 
 
 if __name__ == "__main__":

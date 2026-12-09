@@ -12,6 +12,9 @@ __pycache__/
 # Runtime data (persisted via Actions cache, not git)
 data/*.db
 data/*.db-*
+# Production snapshots are named signals.db.prod-<date>, which the two patterns
+# above do not cover: a .db copy was one `git add -A` away from entering history.
+data/*.db.*
 data/images/
 
 # Local snapshots — a database must never enter the repository

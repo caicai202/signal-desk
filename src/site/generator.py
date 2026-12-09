@@ -54,7 +54,8 @@ STATIC_PAGES = {
                 "We do not sell personal information and we do not share a reader list with advertisers — there is no reader list to share.",
             ]},
             {"heading": "Your choice in the EEA, UK and Switzerland", "paragraphs": [
-                "If you visit from the European Economic Area, the United Kingdom or Switzerland, a consent message appears before any advertising cookie is set. It asks whether you agree to personalised advertising and offers three options side by side: accept, reject, or manage individual purposes. Rejecting is a single click and is given the same weight as accepting — nothing is pre-ticked and no dark pattern nudges you the other way.",
+                "Advertising is not yet being served on this site — Google's review of it is still in progress — so at the time of writing no advertising cookie is set for any visitor, in any country.",
+                "Once ads begin serving, a visitor from the European Economic Area, the United Kingdom or Switzerland will see a consent message before any advertising cookie is set. It asks whether you agree to personalised advertising and offers three options side by side: accept, reject, or manage individual purposes. Rejecting is a single click and is given the same weight as accepting — nothing is pre-ticked and no dark pattern nudges you the other way.",
                 'The choice is remembered but not permanent. The message can be reopened — when you return in a fresh browser session, or after clearing cookies — and you can switch either way. If you reject, you will still see advertising on this site, but it is served without personalised targeting.',
                 'This message is delivered by Google\'s certified consent management platform, which is also the system that records and honours your decision on our behalf.',
             ]},
@@ -849,11 +850,19 @@ class SiteGenerator:
         ]
         for brief, ent in brief_entities:
             blocks = _parse_brief_body(brief.body)
+            # The dossier's citations, on the page: a reader who wants to check a
+            # number needs the dispatch it came from, not just the count of them.
+            owned = sorted(
+                events_by_entity.get(ent.id, []),
+                key=lambda e: e.published or datetime.min,
+                reverse=True,
+            )
             self._write(f"briefs/{ent.slug}.html", "brief.html", {
                 **base_ctx,
                 "brief": brief,
                 "entity": ent,
                 "blocks": blocks,
+                "sources": owned[:8],
                 "others": [x for x in brief_links if x["slug"] != ent.slug][:8],
                 "jsonld": _brief_jsonld(brief, ent, self.settings),
             })

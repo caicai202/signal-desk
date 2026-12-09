@@ -29,8 +29,9 @@ SYSTEM = (
 PROMPT = """You are writing a deep-dive profile for a daily AI-business intelligence site.
 
 Entity: {name} ({kind})
-This archive has {count} discrete events about this entity. Below are their
-headlines and our editors' one-line judgments.
+This archive has {count} discrete events about this entity. Each line in the
+EVENTS list below is one dispatch: its date, the outlet that reported it, the
+headline we recorded, and our editor's one-line judgment.
 
 The page has to earn a search visit on its own: a reader arriving from Google
 should get an argument they cannot assemble by reading the dispatches one by one.
@@ -55,6 +56,11 @@ Rules:
   as machine-written.
 - Use concrete numbers, dates and named parties from the EVENTS list. Do not
   invent facts, quotes or figures that are not derivable from them.
+- Attribute what you cite. The first time a section leans on a figure, a filing
+  or a document, name the outlet and the date that carried it, in the sentence —
+  "Bloomberg reported on December 3 that the round closed at $2.1 billion". One
+  attribution per section is enough; do not stack outlets into a list, and never
+  cite an outlet that is not in the EVENTS list.
 - Synthesize; do not walk the events in order. One event per paragraph is a
   summary, not analysis.
 - Write like an analyst with a position, not a press release. No marketing
@@ -296,6 +302,37 @@ def count_headings(body: str) -> int:
         if line.strip() and looks_like_heading(line)
     )
 
+
+# A dossier is only as trustworthy as its numbers. Every figure in the body
+# should trace back to a dispatch the dossier was built from; one that does not
+# is either arithmetic on them (fine) or invented (not fine), and from the
+# outside there is no way to tell which. So the count is reported every run
+# rather than assumed: a page whose figures all trace is a page a reader can
+# check, which is the only kind worth citing.
+FIGURE_RE = re.compile(
+    r"\$\s?\d[\d,.]*\s?(?:bn|billion|m\b|million|trillion|k\b)?"
+    r"|\d[\d,.]*\s?(?:%|percent|bps\b|basis points)"
+    r"|\d[\d,.]*\s?(?:bn|billion|million|trillion)\b",
+    re.IGNORECASE,
+)
+
+
+def _digits(token: str) -> str:
+    return re.sub(r"[^\d.]", "", token).strip(".")
+
+
+def untraced_figures(body: str, corpus: str) -> list[str]:
+    """Figures in `body` whose digits appear nowhere in `corpus`."""
+    haystack = _digits(corpus or "")
+    stray: list[str] = []
+    for match in FIGURE_RE.finditer(body or ""):
+        raw = match.group(0).strip()
+        digits = _digits(raw)
+        if digits and digits not in haystack and raw not in stray:
+            stray.append(raw)
+    return stray
+
+
 # Names that are real entities but too vague to anchor a deep dive, or are
 # news outlets mentioned as the reporter rather than the subject of events.
 STOP_ENTITY_NAMES = {
@@ -432,9 +469,10 @@ class BriefGenerator:
             lines = []
             for ev in evs_sorted[:40]:
                 judgment = ev.editor_note or ev.so_what or ""
+                outlet = (ev.source_name or "unattributed").strip()
                 lines.append(
-                    f"- {ev.published.strftime('%Y-%m-%d') if ev.published else 'n/a'}: "
-                    f"{ev.title}" + (f" — {judgment}" if judgment else "")
+                    f"- {ev.published.strftime('%Y-%m-%d') if ev.published else 'n/a'} · "
+                    f"{outlet}: {ev.title}" + (f" — {judgment}" if judgment else "")
                 )
             prompt = PROMPT.format(
                 name=ent.name, kind=ent.kind, count=len(evs), events="\n".join(lines)
@@ -479,6 +517,13 @@ class BriefGenerator:
                     result[f"{ent.key}:flat"] = str(count_headings(body))
 
             body = normalize_dates(body)
+
+            # Report, do not gate: a figure missing from the source text is worth
+            # a human look, but arithmetic on two cited numbers also lands here,
+            # and dropping a finished dossier over it would lose real analysis.
+            stray = untraced_figures(body, "\n".join(lines))
+            if stray:
+                result[f"{ent.key}:figures"] = ", ".join(stray[:4])
 
             # The headline is held by instruction, not by force: a model that
             # rephrases anyway is recorded rather than overruled, so a real
