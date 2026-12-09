@@ -18,10 +18,11 @@ site:
   # Brand mark for the Organization markup. Committed under brand/ and copied
   # to the site root by the build, so the URL in structured data always resolves.
   logo: /logo-512.png
-  # Only verifiable profiles. Anything guessed here would be a false ownership
-  # claim in structured data, so the list stays short on purpose.
-  same_as:
-    - https://github.com/caicai202/signal-desk
+  # sameAs is deliberately unset. It means "this URL is the same entity", and a
+  # source-code repository is not the Signal Desk brand's identity page — it
+  # documents where the code lives, not who publishes the site. Add a real
+  # brand or official profile here when one exists; the markup omits the field
+  # entirely while this is absent, which is the honest state.
   # Real origin. The SITE_URL environment variable still wins at build time
   # (GitHub Actions sets it to the Pages/custom domain), but the fallback must
   # be the live site: canonical, sitemap and og:url are all derived from it.

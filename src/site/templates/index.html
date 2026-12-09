@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ site.seo_title or (site.name ~ ' — ' ~ site.tagline) }}{% endblock %}
+{% block title %}{{ site.seo_title or default_title }}{% endblock %}
 {% block description %}{{ site.seo_description or site.description }}{% endblock %}
-{% block og_title %}{{ site.seo_title or (site.name ~ ' — ' ~ site.tagline) }}{% endblock %}
+{% block og_title %}{{ site.seo_title or default_title }}{% endblock %}
 {% block og_description %}{{ site.seo_description or site.description }}{% endblock %}
-{% block twitter_title %}{{ site.seo_title or (site.name ~ ' — ' ~ site.tagline) }}{% endblock %}
+{% block twitter_title %}{{ site.seo_title or default_title }}{% endblock %}
 {% block og_image %}{% if featured and featured.image_path %}<meta property="og:image" content="{{ site_url }}{{ featured.image_path }}">{% endif %}{% endblock %}
 {% block twitter_image %}{% if featured and featured.image_path %}<meta name="twitter:image" content="{{ site_url }}{{ featured.image_path }}">{% endif %}{% endblock %}
 {% block twitter_card %}{% if featured and featured.image_path %}summary_large_image{% else %}summary{% endif %}{% endblock %}
@@ -86,8 +86,14 @@
 
 <div class="home-grid" id="feedWrap">
 <div id="feed">
+{# Count what a reader actually sees, not loop.index: the lead dispatch is
+   rendered above and skipped here, so loop.index drifts by one the moment the
+   lead sits inside the first six — which both moves the ad and, when the lead
+   *is* the sixth item, drops it entirely. #}
+{% set shown = namespace(value=0) %}
 {% for ev in events %}
 {% if not featured or ev.id != featured.id %}
+{% set shown.value = shown.value + 1 %}
 <article class="story story-with-image" data-cat="{{ ev.category }}" data-text="{{ (ev.title ~ ' ' ~ (ev.editor_note or ev.so_what or '') ~ ' ' ~ ev.source_name)|lower }}">
 {% if ev.image_path %}<a href="{{ page_url('events', ev.id) }}" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
 <div class="story-main">
@@ -97,7 +103,7 @@
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
 </div>
 </article>
-{% if loop.index == 6 %}{% set placement = 'in_feed' %}{% include "_ad.html" %}{% endif %}
+{% if shown.value == 6 %}{% set placement = 'in_feed' %}{% include "_ad.html" %}{% endif %}
 {% endif %}
 {% endfor %}
 <p id="noResults" style="display:none;color:var(--muted);padding:24px 0">Nothing matches that.</p>
@@ -184,15 +190,18 @@
   if(query&&searchInput)searchInput.value=query;
   function apply(){
     var q=(searchInput?searchInput.value:query).toLowerCase().trim();
-    var shown=0;
+    /* `visible`, not `shown`: the Jinja namespace above is the build-time count
+       of rendered stories that decides the ad slot; this is the browser-side
+       count of stories surviving the filter. Same word, different jobs. */
+    var visible=0;
     stories.forEach(function(el){
       var okCat=active==='all'||el.dataset.cat===active;
       var okQ=!q||el.dataset.text.indexOf(q)>-1;
       var ok=okCat&&okQ;
       el.style.display=ok?'':'none';
-      if(ok)shown++;
+      if(ok)visible++;
     });
-    document.getElementById('noResults').style.display=shown?'none':'block';
+    document.getElementById('noResults').style.display=visible?'none':'block';
   }
   document.querySelectorAll('.filter-btn').forEach(function(btn){
     btn.addEventListener('click',function(){

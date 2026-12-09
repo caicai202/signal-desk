@@ -780,6 +780,7 @@ class SiteGenerator:
             "adsense": self.settings.adsense,
             "monetization": self.settings.monetization or {},
             "nav": self.settings.navigation or self.settings.site.get("navigation", []),
+            "default_title": _default_title(self.settings),
             "updated": now.strftime("%B %d, %Y"),
         }
 
@@ -799,7 +800,6 @@ class SiteGenerator:
         self._write("index.html", "index.html", {
             **base_ctx,
             "events": events[:14],
-            "latest_total": len(events),
             "analysis": analysis[:4],
             "brief_total": len(brief_entities),
             "featured": featured,
@@ -1147,12 +1147,24 @@ def _date_filter(value):
     return str(value or "")
 
 
+def _default_title(settings: Settings) -> str:
+    """The title used when `seo_title` is unset — one rule, two consumers.
+
+    The homepage template and the WebPage node in JSON-LD have to agree: if they
+    fall back differently, deleting `seo_title` would silently make the markup
+    describe a title the page does not carry.
+    """
+    site = settings.site or {}
+    return f"{site.get('name', '')} — {site.get('tagline', '')}"
+
+
 def _site_jsonld(settings: Settings) -> str:
     """Who publishes this site, as one graph rather than three orphan nodes.
 
     The homepage previously carried no structured data at all: a crawler could
     read every page but had no machine-readable statement that "Signal Desk" is
-    an organisation with a site, a logo and a repository. Organization and
+    an organisation that publishes this site, with a logo that resolves.
+    Organization and
     WebSite are joined by @id so a consumer of the graph resolves one entity
     instead of guessing that two same-named nodes are the same thing.
 
@@ -1197,7 +1209,7 @@ def _site_jsonld(settings: Settings) -> str:
         "@type": "WebPage",
         "@id": f"{base}/#webpage",
         "url": f"{base}/",
-        "name": re.sub(r"\s+", " ", site.get("seo_title") or name).strip(),
+        "name": re.sub(r"\s+", " ", site.get("seo_title") or _default_title(settings)).strip(),
         "description": re.sub(
             r"\s+", " ", site.get("seo_description") or site.get("description", "")
         ).strip(),

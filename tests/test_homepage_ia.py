@@ -17,9 +17,10 @@ from __future__ import annotations
 import json
 import html
 import re
+import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from src.config import Settings
@@ -28,13 +29,24 @@ from src.site.generator import MIN_HUB_WORDS, visible_words
 from src.pipeline.rewrite import CATEGORY_FRAME
 from src.storage import Brief, Database, Entity, Event, EventEntity
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from verify_linkgraph import build_graph  # noqa: E402
+
 SEO_TITLE = "AI Industry Intelligence: Deals, Funding & Launches | Signal Desk"
 SEO_DESCRIPTION = "Track the business of AI — funding, launches and the people shaping it."
 SAME_AS = "https://github.com/caicai202/signal-desk"
 
 
 class HomepageFixture(unittest.TestCase):
-    """Two entities, twelve dispatches, one deep dive."""
+    """Two entities, sixteen dispatches, one deep dive.
+
+    `FEATURED_INDEX` puts an image on that event, which is what the generator
+    uses to pick the lead dispatch — so a subclass can put the lead anywhere in
+    the first fourteen and check what the front page does around it.
+    """
+
+    FEATURED_INDEX = None
+    ADSENSE = {"enabled": False, "publisher_id": "", "slots": {}}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -58,7 +70,7 @@ class HomepageFixture(unittest.TestCase):
             navigation=[{"label": "Analysis", "path": "/briefs/"},
                         {"label": "Latest", "path": "/latest/"}],
             entities={},
-            adsense={"enabled": False, "publisher_id": "", "slots": {}},
+            adsense=self.ADSENSE,
             monetization={"data_note": "Counted from the archive."},
             site_url="https://sift.example.com",
             db_path=self.db_path,
@@ -76,13 +88,14 @@ class HomepageFixture(unittest.TestCase):
             s.add_all([nvidia, chips])
             s.flush()
             events = []
-            for i in range(10):
+            # distinct timestamps keep the order deterministic: newest first
+            for i in range(14):
                 ev = Event(
                     id=f"n{i}", title=f"Nvidia dispatch {i} about AI capacity",
                     url=f"https://www.reuters.com/2026/12/01/nvidia-{i}/",
                     summary="Capacity", so_what=f"Judgment number {i}.",
                     source_name="Reuters", category="business",
-                    published=now, status="published")
+                    published=now - timedelta(minutes=i), status="published")
                 events.append(ev)
             for i in range(2):
                 ev = Event(
@@ -90,8 +103,10 @@ class HomepageFixture(unittest.TestCase):
                     url=f"https://www.reuters.com/2026/12/01/chips-{i}/",
                     summary="Policy", so_what=CATEGORY_FRAME["venture"],
                     source_name="Reuters", category="tech",
-                    published=now, status="published")
+                    published=now - timedelta(minutes=14 + i), status="published")
                 events.append(ev)
+            if self.FEATURED_INDEX is not None:
+                events[self.FEATURED_INDEX].image_path = "/images/lead.jpg"
             s.add_all(events)
             s.flush()
             for ev in events:
@@ -100,7 +115,7 @@ class HomepageFixture(unittest.TestCase):
             s.add(Brief(entity_key="nvidia",
                         title="Nvidia's risk has moved from demand to Washington",
                         body="Opening judgment.\n\nA heading\n\nA paragraph of analysis.",
-                        event_count=10, generated_at=now, model="test"))
+                        event_count=14, generated_at=now, model="test"))
             s.commit()
         SiteGenerator(self.settings, db).generate()
 
@@ -207,26 +222,19 @@ class TestDeepPageDiscovery(HomepageFixture):
 
     `test_latest_page_carries_every_dispatch` proves no event vanished from the
     rendered site. It says nothing about whether /briefs/<slug> has an inbound
-    link, which is the thing that decides discovery. So this class reads the
-    built directory the way a crawler would — plain `<a href>`, no JavaScript —
-    and requires at least two independent inbound paths per deep page.
+    link, which is the thing that decides discovery.
+
+    This reads the built directory through `scripts/verify_linkgraph.py` — the
+    same resolver the release audit runs — rather than a second, simplified
+    graph of its own. Two implementations would drift, and the one under test
+    would be the one that never ships.
     """
 
-    LINK = re.compile(r'<a\b[^>]*?\bhref="(/[^"#?]+)"', re.I)
+    ORIGINS = frozenset({("https", "sift.example.com", 443)})
 
-    def graph(self) -> dict[str, set[str]]:
-        inbound: dict[str, set[str]] = {}
-        for path in self.out.rglob("*.html"):
-            url = "/" + str(path.relative_to(self.out)).replace("\\", "/")
-            url = re.sub(r"(^/index\.html$|/index\.html$)", "/", url)
-            url = re.sub(r"\.html$", "", url)
-            page = path.read_text(encoding="utf-8")
-            page = re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", page)
-            for href in self.LINK.findall(page):
-                href = href.rstrip("/") or "/"
-                if href != url.rstrip("/"):
-                    inbound.setdefault(href, set()).add(url.rstrip("/"))
-        return inbound
+    def inbound(self) -> dict[str, set[str]]:
+        _, graph = build_graph(self.out, self.ORIGINS)
+        return graph
 
     def brief_urls(self) -> list[str]:
         return [
@@ -235,7 +243,7 @@ class TestDeepPageDiscovery(HomepageFixture):
         ]
 
     def test_every_deep_page_has_two_inbound_paths(self):
-        inbound = self.graph()
+        inbound = self.inbound()
         briefs = self.brief_urls()
         self.assertTrue(briefs, "fixture should have produced a deep page")
         for url in briefs:
@@ -259,9 +267,9 @@ class TestDeepPageDiscovery(HomepageFixture):
         if not (self.out / "people" / "index.html").exists():
             self.skipTest("fixture has no person directory")
         self.assertIn('href="/people/"', self.read("companies/index.html"))
-        sources = self.graph().get("/people", set())
+        sources = self.inbound().get("/people/", set())
         self.assertTrue(sources, "/people is linked from no page at all")
-        self.assertNotEqual(sources, {"/people"}, "self-link is not discovery")
+        self.assertNotEqual(sources, {"/people/"}, "self-link is not discovery")
 
     def test_deep_pages_are_not_reachable_only_through_javascript(self):
         """No `<a>` count above may come from a script: the graph is built from
@@ -269,6 +277,49 @@ class TestDeepPageDiscovery(HomepageFixture):
         home = self.homepage()
         self.assertNotIn("<script>location", home)
         self.assertRegex(home, r'<a\b[^>]*href="/briefs/')
+
+
+class TestInFeedAdSlotMixin:
+    """An ad that follows the sixth *visible* story, wherever the lead sits.
+
+    The template counted `loop.index == 6`, which includes the lead dispatch's
+    skipped iteration. That put the ad one story early whenever the lead was in
+    the first six — and when the lead *was* the sixth item, that iteration was
+    skipped entirely and the ad never rendered.
+    """
+
+    ADSENSE = {"enabled": True, "publisher_id": "ca-pub-1234567890123456",
+               "slots": {"in_feed": "1111111111", "sidebar": "2222222222"}}
+
+    def feed_segment(self) -> str:
+        home = self.homepage()
+        start = home.index('id="feed"')
+        end = home.index('id="noResults"')
+        return home[start:end]
+
+    def test_the_ad_renders_exactly_once(self):
+        self.assertEqual(self.feed_segment().count('class="ad"'), 1)
+
+    def test_the_ad_follows_the_sixth_visible_story(self):
+        segment = self.feed_segment()
+        before_ad = segment.split('class="ad"')[0]
+        self.assertEqual(
+            len(re.findall(r'<article class="story', before_ad)), 6,
+            "the in-feed slot must sit after six rendered stories, not after six loop iterations",
+        )
+
+
+class TestInFeedAdWithLeadFirst(TestInFeedAdSlotMixin, HomepageFixture):
+    FEATURED_INDEX = 0
+
+
+class TestInFeedAdWithLeadSixth(TestInFeedAdSlotMixin, HomepageFixture):
+    # the exact case the old counter silently dropped
+    FEATURED_INDEX = 5
+
+
+class TestInFeedAdWithLeadLast(TestInFeedAdSlotMixin, HomepageFixture):
+    FEATURED_INDEX = 13
 
 
 class TestTrimChangedNothingElse(HomepageFixture):
@@ -289,6 +340,49 @@ class TestTrimChangedNothingElse(HomepageFixture):
 
     def test_no_ad_script_on_the_homepage(self):
         self.assertNotIn("adsbygoogle.js", self.homepage())
+
+
+class TestTitleFallbackIsShared(HomepageFixture):
+    """If `seo_title` is unset, the page title and WebPage.name must not drift."""
+
+    def test_jsonld_falls_back_to_the_same_title_as_the_page(self):
+        from src.site.generator import _default_title, _site_jsonld
+        self.settings.site.pop("seo_title")
+        nodes = {n["@type"]: n for n in json.loads(_site_jsonld(self.settings))["@graph"]}
+        self.assertEqual(nodes["WebPage"]["name"], _default_title(self.settings))
+        self.assertEqual(_default_title(self.settings),
+                         "Signal Desk — The business of AI, tracked.")
+
+
+class TestEmptyArchive(unittest.TestCase):
+    """An archive with nothing published still has to render /latest/ sanely."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.out = root / "out"
+        self.db = Database(root / "signals.db")
+        self.addCleanup(self.db.engine.dispose)
+        self.settings = Settings(
+            root=root,
+            site={"name": "Signal Desk", "tagline": "The business of AI, tracked.",
+                  "description": "A test archive.", "language": "en-US",
+                  "seo_title": SEO_TITLE, "logo": "/logo-512.png"},
+            navigation=[{"label": "Latest", "path": "/latest/"}],
+            entities={}, adsense={"enabled": False, "publisher_id": "", "slots": {}},
+            monetization={}, site_url="https://sift.example.com",
+            db_path=root / "signals.db", out_dir=self.out,
+        )
+        SiteGenerator(self.settings, self.db).generate()
+
+    def test_latest_page_is_still_written(self):
+        self.assertTrue((self.out / "latest" / "index.html").exists())
+
+    def test_latest_page_shows_an_empty_state(self):
+        page = (self.out / "latest" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("No dispatches have been published yet.", page)
+        self.assertNotIn('<article class="story">', page)
 
 
 if __name__ == "__main__":

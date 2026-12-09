@@ -19,6 +19,8 @@
 {% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
 </article>
+{% else %}
+<p style="color:var(--muted);padding:18px 0">No dispatches have been published yet.</p>
 {% endfor %}
 </div>
 

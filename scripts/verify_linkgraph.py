@@ -254,10 +254,11 @@ class SitemapReport(NamedTuple):
     foreign: list[str]
     missing: list[str]
     weak: list[tuple[str, list[str]]]
+    error: str | None = None
 
     @property
     def ok(self) -> bool:
-        return not (self.duplicated or self.invalid or self.foreign
+        return not (self.error or self.duplicated or self.invalid or self.foreign
                     or self.missing or self.weak)
 
 
@@ -269,8 +270,12 @@ def classify_sitemap(out: Path, origins: frozenset[Origin],
     input: a sitemap that repeats an address *and* names a foreign origin must
     report both, and the foreign entry must not merge into the duplicate check
     or feed the graph.
+
+    A sitemap that will not parse travels with the report. Dropping the error
+    here would let a caller other than `main` read a broken sitemap as a clean,
+    empty one — `ok` has to mean the same thing however this is called.
     """
-    locs, _ = read_sitemap(out)
+    locs, error = read_sitemap(out)
     # Duplicates are addresses *on the same origin*: /latest on evil.example is
     # not a repeat of /latest here, it is a FOREIGN entry. Keying on the path
     # alone would have conflated the two and hidden the foreign fault.
@@ -306,7 +311,7 @@ def classify_sitemap(out: Path, origins: frozenset[Origin],
         sources = sorted(inbound.get(key, set()))
         if len(sources) < min_inbound:
             weak.append((path, sources))
-    return SitemapReport(duplicated, invalid, foreign, missing, weak)
+    return SitemapReport(duplicated, invalid, foreign, missing, weak, error)
 
 
 def main() -> int:
@@ -329,14 +334,14 @@ def main() -> int:
     for problem in origin_problems:
         print("ORIGIN PROBLEM:", problem)
 
-    locs, sitemap_error = read_sitemap(out)
+    locs, _ = read_sitemap(out)
     pages, inbound = build_graph(out, origins)
     print(f"pages: {len(pages)}")
     print(f"sitemap urls: {len(locs)}")
-    if sitemap_error:
-        print("SITEMAP PROBLEM:", sitemap_error)
 
     report = classify_sitemap(out, origins, inbound, args.min_inbound)
+    if report.error:
+        print("SITEMAP PROBLEM:", report.error)
     if args.sources:
         for loc in locs:
             if origin(loc) is None or (origins and origin(loc) not in origins):
@@ -387,7 +392,7 @@ def main() -> int:
         for url in orphans[:20]:
             print("  ", url)
 
-    ok = not (sitemap_error or origin_problems) and report.ok
+    ok = not origin_problems and report.ok
     print("RESULT:", "ok" if ok else "problems found")
     if args.fail_on_orphans and not ok:
         return 1

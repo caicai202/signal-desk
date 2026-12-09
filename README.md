@@ -349,7 +349,7 @@ python verify_urls.py --out out --site-url https://sift.ccwu.cc
 
 改动三件，全部本地、未部署：
 
-1. **结构化数据**：首页新增一段 JSON-LD `@graph`，Organization 与 WebSite 通过 `@id` 关联，Organization 带 logo（`/logo-512.png`，构建时从 `brand/` 复制到站点根）与 `sameAs`（只放 `config/site.yaml` 里手写、可打开的档案，当前只有 GitHub 仓库）。没有搜索 URL，所以不写 SearchAction——站点搜索是纯前端的，编一个 `/search?q=` 就是假声明。
+1. **结构化数据**：首页新增一段 JSON-LD `@graph`，Organization 与 WebSite 通过 `@id` 关联，Organization 带 logo（`/logo-512.png`，构建时从 `brand/` 复制到站点根）。`sameAs` 目前**有意留空**：它的语义是"这个 URL 指向同一个实体"，而代码仓库是代码所在地，不是 Signal Desk 这个品牌的身份页，放进去属于语义错误；等有真实的品牌主页或官方资料再填，未配置时标记里完全不出现该字段。没有搜索 URL，所以不写 SearchAction——站点搜索是纯前端的，编一个 `/search?q=` 就是假声明。
 2. **首页信息架构**：从"全量事件流"改成三层——Featured intelligence（4 篇深页）→ The lead dispatch + Latest developments（12 条）→ By the numbers；侧栏换成 Company intelligence / Topics / About。当天首页可见正文从 3,867 词 / 180 条内链降到约 1,000 词 / 73 条，事件链接 80 → 14。
 3. **Title / Description / H1**：`site.seo_title`、`site.seo_description`、`site.positioning` 三个配置项，只被首页使用；品牌口号继续留在 `tagline` 里给顶栏和 feed 用。
 
