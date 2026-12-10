@@ -299,3 +299,16 @@ $env:SITE_URL="https://sift.ccwu.cc"
 （`replay_tier1.py` 末尾的旧打印语句仍读 `data['categories']`，会在写完 JSON 之后抛 `KeyError`；文件本身已正确落盘 v2。）
 
 页面数 503 与阶段 1 记录的 440 不同，原因是本次快照截止 12-09 02:11Z（412 条事件），比上次审计使用的快照更新，不是改版回归。
+
+---
+
+## 10. 评审决定与观察期口径（2026-12-10）
+
+合并前的人工审查给出以下决定，本节把它们写成可执行的观察口径，避免 14 天里口径漂移：
+
+1. **Microsoft Blog / AWS What's New 保持 `tier: 2`**，不升日更。抓取成功不等于值得发布：发布说明与营销文案可能仅凭实体命中就通过相关性闸门。升级前需要一次受控抽样（人工判断入库条目是否具备"新事实/发布/商业进展"）。
+2. **`venturebeat_ai`、`gn_data_cloud`、`gn_earnings`、`gn_enterprise_ai` 观察 14 天，期间不改查询、不改门禁。** 每个源记录：`fetched`、`filtered`、`quality_rejected`、`duplicate_in_batch`、`duplicate_in_archive`、`inserted`、`published`、`error_type`——这些字段报告里都有，直接取用，不要另行统计。
+3. **`venturebeat_ai` 的 429 记为可用性问题（`HTTPStatusError_429`），不得与"查询没有相关结果"混为一谈。** 前者要修抓取（退避/频率/UA），后者才需要改查询词；两者的处置方向相反。
+4. **实体噪音与实体深页质量单列为下一项任务**，不与本 PR 捆绑：`Executive` 被建成 company、`chips`/`funding` 作为 topic 抢占权重、地名与动作词误建、226 个 <3 事件的实体。该任务需要独立的验收标准与回滚方案（涉及关联关系与页面表现），且应在阶段 2 统计与阶段 3 来源变化先跑出稳定数据之后再做。
+
+**观察期不允许的操作**：为提高数据获取速度手动触发 `daily.yml`（会进入生产部署流程）、在观察期内同时改查询与门禁（改了就说不清改善来自哪里）、以重放报告代替生产运行（本地档案缺历史行，`duplicate_in_archive` 不可比）。
