@@ -129,6 +129,16 @@ def _build(settings: Settings, args) -> None:
         if report.fetch and report.fetch.errors:
             for err in report.fetch.errors:
                 print(f"  ! {err.source_name}: {err.error}")
+        if report.metrics:
+            # The runner is ephemeral, so the log is the durable copy of the
+            # per-source accounting; the JSON file is the machine-readable one.
+            print("[metrics]")
+            print(report.metrics.table())
+            try:
+                path = report.metrics.write(settings.root / "data" / "run_reports")
+                print(f"[metrics] report written: {path}")
+            except OSError as exc:
+                print(f"::warning title=Signal Desk metrics::report not written: {exc}")
 
     if not args.no_images and not args.seed:
         from src.pipeline.images import fetch_images

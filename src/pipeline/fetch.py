@@ -109,21 +109,34 @@ def fetch_all(
     return FetchReport(results)
 
 
-def dedupe(items: list[Item]) -> list[Item]:
-    """Drop duplicate URLs and near-duplicate titles."""
+def dedupe_report(items: list[Item]) -> tuple[list[Item], list[tuple[Item, str, str]]]:
+    """`dedupe()` plus the reason and the survivor each dropped item lost to.
+
+    Returns `(kept, dropped)` where dropped entries are
+    `(item, reason, duplicate_of_id)`; reason is `duplicate_url` or
+    `duplicate_title`. The kept list is identical to `dedupe()`'s, in order.
+    """
     import re
 
-    seen_ids: set[str] = set()
-    seen_titles: set[str] = set()
+    seen_ids: dict[str, str] = {}
+    seen_titles: dict[str, str] = {}
     out: list[Item] = []
+    dropped: list[tuple[Item, str, str]] = []
     for item in items:
         if item.id in seen_ids:
+            dropped.append((item, "duplicate_url", seen_ids[item.id]))
             continue
         title_key = re.sub(r"[^a-z0-9]", "", item.title.lower())
         if title_key and title_key in seen_titles:
+            dropped.append((item, "duplicate_title", seen_titles[title_key]))
             continue
-        seen_ids.add(item.id)
+        seen_ids[item.id] = item.id
         if title_key:
-            seen_titles.add(title_key)
+            seen_titles[title_key] = item.id
         out.append(item)
-    return out
+    return out, dropped
+
+
+def dedupe(items: list[Item]) -> list[Item]:
+    """Drop duplicate URLs and near-duplicate titles."""
+    return dedupe_report(items)[0]

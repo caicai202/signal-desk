@@ -48,6 +48,14 @@ ALLOWLIST = {
     "nvidia.com", "openai.com", "anthropic.com", "google.com",
     "microsoft.com", "meta.com", "apple.com", "amazon.com",
     "sec.gov", "ftc.gov", "ec.europa.eu", "europa.eu",
+    # Added 2026-12-10 after the content-supply audit: two of them are already
+    # configured tier-1 direct feeds (siliconangle, infoq), so their stories were
+    # being kept via the direct feed and dropped when the *same publisher*
+    # arrived through a Google News query. The third (tech.eu) covers European
+    # startup/funding news, a category the archive barely has. Each domain was
+    # checked against the article that a live Google News query returned:
+    # HTTP 200, publication date present, on-topic headline.
+    "siliconangle.com", "infoq.com", "tech.eu",
 }
 
 # Publisher display names, as Google News reports them in <source>. Only used
@@ -129,6 +137,56 @@ AI_SIGNAL = re.compile(
 )
 
 
+def credibility_reason(item: Item) -> str | None:
+    """Why the publisher gate rejects this item, or None when it passes.
+
+    Same decision order and same predicates as `is_credible` below — that
+    function is now a thin wrapper over this one, so the run report can name the
+    reason without a second, drifting copy of the rules.
+    """
+    domain = _domain(item)
+    name = (item.source_name or "").strip().lower()
+
+    # 1) Unresolved Google redirect: the domain is hidden, so the allowlist
+    # cannot decide. Google does report the publisher *name*, and an
+    # unrecognised name is dropped — waving these through is exactly how
+    # blacklisted farms used to reach the archive.
+    if domain in ("news.google.com", "google.com") and "/rss/articles/" in item.url:
+        return None if name in TRUSTED_NAMES else "gn_untrusted_name"
+
+    # 2) Explicit denylist wins over everything, including a trusted name.
+    if domain and _matches(domain, BLOCKLIST):
+        return "blocklisted_domain"
+
+    # 3) Vendor newsrooms are legitimate primary sources but mostly publish
+    # product marketing; only AI/compute items belong here.
+    if domain and _matches(domain, VENDOR_NEWSROOMS):
+        if not AI_SIGNAL.search(f"{item.title} {item.summary}"):
+            return "vendor_no_ai_signal"
+
+    # 4) Allowlisted publisher domain.
+    if domain and _matches(domain, ALLOWLIST):
+        return None
+
+    # 5) Publisher name we trust, even on a domain not in the allowlist
+    # (e.g. Business Insider, The Atlantic).
+    if name in TRUSTED_NAMES:
+        return None
+
+    # 6) Hand-picked direct feeds (TechCrunch, Crunchbase, MIT TR, CNBC, HN,
+    # GDELT) are pre-vetted in config/sources.yaml. The archive probe is NOT
+    # one of them — it must earn its place through 4) or 5).
+    if (
+        item.source_id
+        and item.source_id != ARCHIVE_SOURCE_ID
+        and not item.source_id.startswith("gn_")
+    ):
+        return None
+
+    # 7) Unknown publisher.
+    return "domain_not_allowlisted"
+
+
 def is_credible(item: Item) -> bool:
     """True if the item should be kept.
 
@@ -149,46 +207,7 @@ def is_credible(item: Item) -> bool:
       6. Hand-picked direct feed from config/sources.yaml -> accepted.
       7. Anything else -> rejected.
     """
-    domain = _domain(item)
-    name = (item.source_name or "").strip().lower()
-
-    # 1) Unresolved Google redirect: the domain is hidden, so the allowlist
-    # cannot decide. Google does report the publisher *name*, and an
-    # unrecognised name is dropped — waving these through is exactly how
-    # blacklisted farms used to reach the archive.
-    if domain in ("news.google.com", "google.com") and "/rss/articles/" in item.url:
-        return name in TRUSTED_NAMES
-
-    # 2) Explicit denylist wins over everything, including a trusted name.
-    if domain and _matches(domain, BLOCKLIST):
-        return False
-
-    # 3) Vendor newsrooms are legitimate primary sources but mostly publish
-    # product marketing; only AI/compute items belong here.
-    if domain and _matches(domain, VENDOR_NEWSROOMS):
-        return bool(AI_SIGNAL.search(f"{item.title} {item.summary}"))
-
-    # 4) Allowlisted publisher domain.
-    if domain and _matches(domain, ALLOWLIST):
-        return True
-
-    # 5) Publisher name we trust, even on a domain not in the allowlist
-    # (e.g. Business Insider, The Atlantic).
-    if name in TRUSTED_NAMES:
-        return True
-
-    # 6) Hand-picked direct feeds (TechCrunch, Crunchbase, MIT TR, CNBC, HN,
-    # GDELT) are pre-vetted in config/sources.yaml. The archive probe is NOT
-    # one of them — it must earn its place through 4) or 5).
-    if (
-        item.source_id
-        and item.source_id != ARCHIVE_SOURCE_ID
-        and not item.source_id.startswith("gn_")
-    ):
-        return True
-
-    # 7) Unknown publisher.
-    return False
+    return credibility_reason(item) is None
 
 
 def low_quality_ratio(items: list[Item]) -> float:

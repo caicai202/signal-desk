@@ -100,6 +100,77 @@ sources:
     category: tech
     tier: 1
 
+  # --- First-party newsrooms and infrastructure trade press (2026-12-10) ---
+  # Everything here was fetched for real before being added; the entry count and
+  # newest item are recorded so a future reader can tell "verified working" from
+  # "guessed". Official feeds answer only for themselves: NVIDIA and Anthropic
+  # publish no RSS at all (nvidianews.nvidia.com/rss returns HTML,
+  # anthropic.com/rss.xml is 404), so they are deliberately absent rather than
+  # scraped with an unverified parser.
+  #
+  # OpenAI: 1,453 entries, newest 2026-12-09T18:00Z. Capped hard — it is a full
+  # archive, and the newest 20 are the only ones a daily run needs.
+  - id: openai_news
+    name: OpenAI News
+    type: rss
+    url: https://openai.com/news/rss.xml
+    category: ai
+    tier: 1
+    max_items_per_run: 20
+
+  # Google AI blog: 20 entries, newest 2026-12-09T22:30Z.
+  - id: google_blog_ai
+    name: Google AI Blog
+    type: rss
+    url: https://blog.google/technology/ai/rss/
+    category: ai
+    tier: 1
+    max_items_per_run: 15
+
+  # Data Center Dynamics: 20 entries, newest 2026-12-09T22:33Z. The audit found
+  # data-center/power coverage at 2.2% of the archive; this is the trade press
+  # that covers it.
+  - id: datacenterdynamics
+    name: Data Center Dynamics
+    type: rss
+    url: https://www.datacenterdynamics.com/en/rss/
+    category: tech
+    tier: 1
+    max_items_per_run: 20
+
+  # Blocks & Files: 50 entries, newest 2026-12-09T18:58Z. Storage and AI
+  # infrastructure, adjacent to the data-center gap above.
+  - id: blocksandfiles
+    name: Blocks & Files
+    type: rss
+    url: https://blocksandfiles.com/feed/
+    category: tech
+    tier: 1
+    max_items_per_run: 20
+
+  # Verified working but held at tier 2 on purpose: both are release-note and
+  # corporate-marketing feeds where a named entity alone ("AWS", "Microsoft")
+  # satisfies the relevance gate. They need a relevance review against real
+  # output before they are allowed to publish daily. Run one manually with
+  # `--ids microsoft_blog aws_whats_new` to judge them.
+  #   Microsoft blog: 10 entries, newest 2026-12-08T12:00Z
+  #   AWS What's New: 100 entries, newest 2026-12-09T18:44Z
+  - id: microsoft_blog
+    name: Microsoft Blog
+    type: rss
+    url: https://blogs.microsoft.com/feed/
+    category: enterprise
+    tier: 2
+    max_items_per_run: 10
+
+  - id: aws_whats_new
+    name: AWS What's New
+    type: rss
+    url: https://aws.amazon.com/about-aws/whats-new/recent/feed/
+    category: enterprise
+    tier: 2
+    max_items_per_run: 15
+
   - id: gn_inference
     name: AI inference and GPU clouds
     type: google_news
