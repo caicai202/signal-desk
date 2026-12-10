@@ -5,14 +5,24 @@ name: Daily build & deploy
 # static site -> Cloudflare Pages.
 on:
   schedule:
-    # 21:30 UTC = 05:30 Beijing. Deliberately early, not late: GitHub queues
-    # scheduled workflows under load and this repo measured drift of 1h28m to
-    # 13h05m across 11-30..12-06, always late. Asking for 06:30 UTC (14:30
-    # Beijing) therefore delivered at 15:10..15:51 UTC — past the US morning it
-    # was meant to precede. Asking nine hours earlier absorbs that drift: on a
-    # healthy queue the build simply runs the evening before, and on a bad one
-    # it still lands before 06:30 UTC. Revisit if drift ever exceeds 14h.
+    # Two windows, because the scheduler — not the pipeline — is the unreliable
+    # part. Measured drift over 11-30..12-09, always late and never early:
+    # 5h44m to 18h21m past the requested slot, and the trend is worse, not
+    # better. On 12-09 the 21:30Z slot did not fire at all: the site served the
+    # previous day's build all evening while every other step was healthy.
+    #
+    # 21:30 UTC = 05:30 Beijing. Deliberately early: drift only pushes a slot
+    # later, so a healthy queue builds the evening before and a bad one still
+    # lands in the Beijing morning. This absorbs drift up to ~9h; beyond that
+    # only the second window can save the day.
     - cron: '30 21 * * *'
+    # 02:00 UTC = 10:00 Beijing. A second *chance*, not a second daily build:
+    # the preflight job below skips this window whenever anything succeeded
+    # within MIN_HOURS. The two slots are ~3.5h apart on the clock and ~24h
+    # apart in effect, since an on-time 21:30Z run always suppresses this one.
+    # It fires when the first slot was dropped (the 12-09 case) or when the
+    # first slot's deploy failed — a retry nobody has to trigger by hand.
+    - cron: '0 2 * * *'
   workflow_dispatch:  # manual trigger for testing / clean rebuilds
     inputs:
       purge:
@@ -59,13 +69,78 @@ on:
 permissions:
   contents: read
   deployments: write
+  actions: read  # preflight reads this workflow's own run history
 
+# Queuing, not cancelling. With two windows a few hours apart, cancel-in-progress
+# would let the second window kill the first mid-deploy — and the freshness gate
+# that makes the second window cheap runs *inside* the job, i.e. after the cancel
+# has already been issued. Queued instead, the redundant run simply waits, reads
+# the gate, and exits.
+#
+# The original reason for `true` still holds: a superseded run must not persist
+# a half-processed archive. The save and R2 steps keep !cancelled(), and a run
+# that is superseded while still pending never starts at all, so no half-written
+# state can reach the cache.
 concurrency:
   group: daily-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  # Decides whether this window needs a build at all. Separate job so the
+  # expensive one does not spin up a runner to find out the site is already
+  # fresh: a full pipeline + Pages deploy costs minutes, this costs seconds.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      # Empty when the gate step was skipped (a dispatch), hence the fallback.
+      should_run: ${{ steps.gate.outputs.should_run || 'true' }}
+    steps:
+      - name: Skip when a build already succeeded recently
+        id: gate
+        # A dispatch is always honoured: someone pressing the button wants a
+        # run, not a freshness opinion.
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Must stay well under the ~24h spacing of same-slot runs, so a daily
+          # build is never starved, and above the ~3.5h gap between the two
+          # slots, so an on-time first window always suppresses the second.
+          # The unit test in tests/test_daily_schedule.py pins both bounds.
+          MIN_HOURS: '6'
+        run: |
+          set -euo pipefail
+          latest=""
+          # master only: a dispatch on a feature branch proves nothing about
+          # what production is serving.
+          #
+          # Fail open. If the API call breaks, this gate must not be the reason
+          # a day goes missing — a duplicate build is absorbed by archive dedupe
+          # and costs one runner, while a skipped day is exactly the outage this
+          # workflow exists to prevent.
+          if ! latest=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/daily.yml/runs?branch=master&status=success&per_page=1" \
+            --jq '.workflow_runs[0].created_at // ""'); then
+            echo "::warning::could not read run history — building rather than skipping"
+            latest=""
+          fi
+          if [ -z "$latest" ]; then
+            echo "no successful run on master yet — building"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          age_s=$(( $(date -u +%s) - $(date -u -d "$latest" +%s) ))
+          if [ "$age_s" -lt $(( MIN_HOURS * 3600 )) ]; then
+            echo "last success ${latest} is $(( age_s / 60 ))m old (< ${MIN_HOURS}h) — skipping this window"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "last success ${latest} is $(( age_s / 60 ))m old — building"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: preflight
+    if: needs.preflight.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
