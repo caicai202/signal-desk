@@ -296,7 +296,7 @@ $env:SITE_URL="https://sift.ccwu.cc"
 .\.venv\Scripts\python.exe "$env:TEMP\sd_audit\sample_report.py"   # docs/examples/run-report-sample.json
 .\.venv\Scripts\python.exe "$env:TEMP\sd_audit\replay_tier1.py"    # docs/examples/run-report-tier1-replay.json
 ```
-（`replay_tier1.py` 末尾的旧打印语句仍读 `data['categories']`，会在写完 JSON 之后抛 `KeyError`；文件本身已正确落盘 v2。）
+这两个脚本是本地一次性工具，位于 `$env:TEMP\sd_audit\`，**不属于仓库内容**，不参与构建与 CI。`replay_tier1.py` 里那处引用旧键 `data['categories']` 的结尾打印已随之改为 `primary_categories`；即使还有同类旧引用残留，也只会影响脚本末尾的 stdout，报告 JSON 在打印之前就已落盘。
 
 页面数 503 与阶段 1 记录的 440 不同，原因是本次快照截止 12-09 02:11Z（412 条事件），比上次审计使用的快照更新，不是改版回归。
 
@@ -312,3 +312,5 @@ $env:SITE_URL="https://sift.ccwu.cc"
 4. **实体噪音与实体深页质量单列为下一项任务**，不与本 PR 捆绑：`Executive` 被建成 company、`chips`/`funding` 作为 topic 抢占权重、地名与动作词误建、226 个 <3 事件的实体。该任务需要独立的验收标准与回滚方案（涉及关联关系与页面表现），且应在阶段 2 统计与阶段 3 来源变化先跑出稳定数据之后再做。
 
 **观察期不允许的操作**：为提高数据获取速度手动触发 `daily.yml`（会进入生产部署流程）、在观察期内同时改查询与门禁（改了就说不清改善来自哪里）、以重放报告代替生产运行（本地档案缺历史行，`duplicate_in_archive` 不可比）。
+
+**起算点**：14 天从合并后生产运行产出第一份 v2 报告开始计时（`run_id` = 该次 `GITHUB_RUN_ID`），不以本地重放或本文档的样例为起点。本地重放只用于验证统计逻辑本身。
