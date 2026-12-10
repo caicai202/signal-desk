@@ -226,12 +226,14 @@ class TestReportShape(unittest.TestCase):
         data = self.build().to_dict()
         self.assertEqual(data["schema"], SCHEMA)
         for key in ("run_id", "started_at", "finished_at", "duration_seconds",
-                    "totals", "categories", "sources", "warnings"):
+                    "totals", "primary_categories", "mentioned_categories",
+                    "mention_stats", "sources", "warnings"):
             self.assertIn(key, data)
         source = data["sources"][0]
         for key in ("source_id", "publishers", "fetched", "filtered",
                     "quality_rejected", "duplicate_in_batch", "duplicate_in_archive",
-                    "inserted", "published", "held_back", "error_type", "balanced"):
+                    "inserted", "published", "held_back", "error_type", "balanced",
+                    "primary_categories", "mentioned_categories"):
             self.assertIn(key, source)
 
     def test_entry_point_and_publisher_are_both_recorded(self):
@@ -272,15 +274,109 @@ class TestReportShape(unittest.TestCase):
 
     def test_category_totals_use_content_not_source_tag(self):
         data = self.build().to_dict()
-        self.assertIn("chips", data["categories"])
+        self.assertIn("chips", data["primary_categories"])
         # The source config says "business"; the story is about chips.
         self.assertEqual(data["sources"][0]["category"], "business")
-        self.assertEqual(data["sources"][0]["categories"], {"chips": 1})
+        self.assertEqual(data["sources"][0]["primary_categories"], {"chips": 1})
 
     def test_table_has_a_row_per_source_and_a_total(self):
         table = self.build().table()
         self.assertIn("cnbc_tech", table)
         self.assertIn("TOTAL", table)
+        self.assertIn("topics", table)
+
+
+class TestPrimaryVersusMention(unittest.TestCase):
+    """Two views of the same insert: one bucket per event, and every topic touched.
+
+    A report that only keeps the primary label cannot answer "which stories also
+    bear on another topic", which is exactly the question a chips-heavy archive
+    needs answered before concluding a topic is missing.
+    """
+
+    def metrics(self):
+        return RunMetrics([{"id": "cnbc_tech", "name": "CNBC Technology", "tier": 1,
+                            "category": "business"}], run_id="t", trigger="unit")
+
+    def run_one(self, items):
+        m = self.metrics()
+        m.record_fetch(FetchReport([result("cnbc_tech", list(items))]))
+        m.record_insert(list(items), [])
+        m.finish()
+        return m
+
+    def test_primary_counts_one_bucket_per_event(self):
+        items = [
+            item(GOOD_URL, title="US curbs Nvidia chip exports to China"),
+            item(OTHER_URL, title="Amazon leases 1GW of data center capacity"),
+        ]
+        data = self.run_one(items).to_dict()
+        self.assertEqual(data["mention_stats"]["inserted"], 2)
+        # Primary is exactly one bucket per event, so the column sums to inserted.
+        self.assertEqual(sum(d["inserted"] for d in data["primary_categories"].values()), 2)
+        self.assertEqual(data["primary_categories"][classify(items[0].title)[0]]["inserted"], 1)
+        self.assertEqual(data["primary_categories"][classify(items[1].title)[0]]["inserted"], 1)
+
+    def test_mention_counts_every_topic_touched(self):
+        it = item(GOOD_URL, title="US curbs Nvidia chip exports to China")
+        primary, matches = classify(it.title, it.summary)
+        self.assertGreater(len(matches), 1)      # otherwise this test proves nothing
+        data = self.run_one([it]).to_dict()
+        self.assertEqual(data["primary_categories"][primary]["inserted"], 1)
+        for slug in matches:
+            self.assertEqual(data["mentioned_categories"][slug]["mentions"], 1, slug)
+        self.assertEqual(data["mention_stats"]["mentions"], len(matches))
+        self.assertEqual(data["mention_stats"]["multi_label_items"], 1)
+
+    def test_secondary_topic_is_visible_even_when_never_primary(self):
+        """The audit's blind spot: a topic that qualifies many stories but leads none."""
+        it = item(GOOD_URL, title="US curbs Nvidia chip exports to China")
+        primary, matches = classify(it.title, it.summary)
+        secondary = [s for s in matches if s != primary]
+        data = self.run_one([it]).to_dict()
+        for slug in secondary:
+            self.assertNotIn(slug, data["primary_categories"])
+            self.assertIn(slug, data["mentioned_categories"])
+
+    def test_one_event_never_double_counts_a_topic(self):
+        m = self.run_one([
+            item(GOOD_URL, title="Nvidia chips: chip exports curbed, chips in demand"),
+        ])
+        mentioned = m.to_dict()["mentioned_categories"]
+        self.assertEqual(mentioned["chips"]["mentions"], 1)
+
+    def test_unknown_items_add_a_primary_but_no_mention(self):
+        data = self.run_one([
+            item(GOOD_URL, title="Startups are picking names", summary="A trend piece."),
+        ]).to_dict()
+        self.assertEqual(data["primary_categories"]["unknown"]["inserted"], 1)
+        self.assertEqual(data["mention_stats"]["mentions"], 0)
+        self.assertEqual(data["mention_stats"]["matched_items"], 0)
+        self.assertEqual(data["mention_stats"]["mention_coverage"], 0.0)
+
+    def test_mention_share_is_of_mentions_not_events(self):
+        """A reader must not mistake a mention share for a share of insertions."""
+        multi = item(GOOD_URL, title="US curbs Nvidia chip exports to China")
+        vague = item(OTHER_URL, title="Startups are picking names", summary="Trend.")
+        data = self.run_one([multi, vague]).to_dict()
+        stats = data["mention_stats"]
+        self.assertEqual(stats["inserted"], 2)
+        self.assertEqual(stats["mentions"], len(classify(multi.title, multi.summary)[1]))
+        self.assertGreater(stats["mentions"], stats["inserted"])   # multi-topic story
+        self.assertEqual(stats["matched_items"], 1)
+        self.assertEqual(stats["mention_coverage"], 0.5)
+        # Share denominators differ by design: mentions over mentions vs events over events.
+        for block in ("primary_categories", "mentioned_categories"):
+            total = sum(d.get("inserted", d.get("mentions", 0))
+                        for d in data[block].values())
+            self.assertAlmostEqual(total, stats["inserted" if block == "primary_categories"
+                                                   else "mentions"])
+
+    def test_mention_dimension_does_not_touch_the_funnel(self):
+        m = self.run_one([item(GOOD_URL, title="US curbs Nvidia chip exports to China")])
+        self.assertEqual(m.totals()["inserted"], 1)
+        self.assertEqual(m.warnings, [])
+        self.assertTrue(m.flows["cnbc_tech"].balanced)
 
 
 class TestTaxonomy(unittest.TestCase):

@@ -1,24 +1,24 @@
 {
- "schema": "signal-desk/run-report/v1",
+ "schema": "signal-desk/run-report/v2",
  "run_id": "local-sample",
  "trigger": "local",
- "started_at": "2026-12-10T01:53:35.911712+00:00",
- "finished_at": "2026-12-10T01:54:03.781307+00:00",
- "duration_seconds": 27.9,
+ "started_at": "2026-12-10T02:12:39.815267+00:00",
+ "finished_at": "2026-12-10T02:13:01.041573+00:00",
+ "duration_seconds": 21.2,
  "totals": {
   "sources": 33,
   "sources_ok": 4,
   "sources_failed": 0,
   "fetched": 134,
-  "filtered": 68,
-  "quality_rejected": 24,
+  "filtered": 69,
+  "quality_rejected": 23,
   "duplicate_in_batch": 0,
   "duplicate_in_archive": 0,
   "inserted": 42,
   "published": 0,
   "held_back": 0
  },
- "categories": {
+ "primary_categories": {
   "chips": {
    "label": "Semiconductors / GPUs / networking",
    "inserted": 12,
@@ -70,6 +70,72 @@
    "share": 0.0238
   }
  },
+ "mentioned_categories": {
+  "chips": {
+   "label": "Semiconductors / GPUs / networking",
+   "mentions": 12,
+   "share": 0.169
+  },
+  "enterprise_ai": {
+   "label": "Enterprise AI / SaaS / deployment",
+   "mentions": 10,
+   "share": 0.1408
+  },
+  "funding": {
+   "label": "Funding / venture capital",
+   "mentions": 10,
+   "share": 0.1408
+  },
+  "models": {
+   "label": "Foundation models / model releases",
+   "mentions": 8,
+   "share": 0.1127
+  },
+  "regulation": {
+   "label": "AI regulation / policy / antitrust",
+   "mentions": 7,
+   "share": 0.0986
+  },
+  "talent": {
+   "label": "Talent / executive moves",
+   "mentions": 5,
+   "share": 0.0704
+  },
+  "international": {
+   "label": "International AI business",
+   "mentions": 5,
+   "share": 0.0704
+  },
+  "earnings": {
+   "label": "Big Tech earnings / capex",
+   "mentions": 4,
+   "share": 0.0563
+  },
+  "ma": {
+   "label": "M&A / strategic partnerships",
+   "mentions": 4,
+   "share": 0.0563
+  },
+  "data_center": {
+   "label": "Data centers / power / cooling",
+   "mentions": 3,
+   "share": 0.0423
+  },
+  "robotics": {
+   "label": "Robotics / autonomous systems",
+   "mentions": 3,
+   "share": 0.0423
+  }
+ },
+ "mention_stats": {
+  "inserted": 42,
+  "mentions": 71,
+  "matched_items": 37,
+  "multi_label_items": 22,
+  "mention_coverage": 0.881,
+  "multi_label_share": 0.5238,
+  "mentions_per_event": 1.69
+ },
  "unknown_category_share": 0.119,
  "unresolved_publishers": {},
  "warnings": [],
@@ -94,7 +160,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "venturebeat_ai",
@@ -116,7 +185,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "the_verge",
@@ -138,7 +210,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "mit_tr",
@@ -160,7 +235,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "ars_technica",
@@ -182,7 +260,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "wired",
@@ -204,7 +285,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "crunchbase_news",
@@ -226,7 +310,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "the_register",
@@ -248,7 +335,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "techcrunch_ai",
@@ -270,7 +360,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "cnbc_tech",
@@ -298,7 +391,7 @@
    "inserted_publishers": {
     "cnbc.com": 20
    },
-   "categories": {
+   "primary_categories": {
     "chips": 8,
     "unknown": 4,
     "models": 2,
@@ -308,7 +401,22 @@
     "robotics": 1,
     "regulation": 1,
     "funding": 1
-   }
+   },
+   "mentioned_categories": {
+    "chips": 8,
+    "regulation": 6,
+    "international": 4,
+    "talent": 3,
+    "ma": 3,
+    "earnings": 2,
+    "models": 2,
+    "data_center": 2,
+    "enterprise_ai": 1,
+    "robotics": 1,
+    "funding": 1
+   },
+   "matched_items": 16,
+   "multi_label_items": 10
   },
   {
    "source_id": "siliconangle",
@@ -336,13 +444,27 @@
    "inserted_publishers": {
     "siliconangle.com": 20
    },
-   "categories": {
+   "primary_categories": {
     "models": 6,
     "funding": 5,
     "chips": 4,
     "enterprise_ai": 4,
     "unknown": 1
-   }
+   },
+   "mentioned_categories": {
+    "funding": 9,
+    "enterprise_ai": 7,
+    "models": 6,
+    "chips": 4,
+    "earnings": 2,
+    "robotics": 2,
+    "data_center": 1,
+    "ma": 1,
+    "regulation": 1,
+    "international": 1
+   },
+   "matched_items": 19,
+   "multi_label_items": 10
   },
   {
    "source_id": "infoq_ai",
@@ -364,7 +486,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "openai_news",
@@ -386,7 +511,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "google_blog_ai",
@@ -408,7 +536,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "datacenterdynamics",
@@ -430,7 +561,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "blocksandfiles",
@@ -452,7 +586,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "microsoft_blog",
@@ -474,7 +611,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "aws_whats_new",
@@ -496,7 +636,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_inference",
@@ -506,8 +649,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 30,
-   "quality_rejected": 10,
+   "filtered": 31,
+   "quality_rejected": 9,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
    "inserted": 0,
@@ -516,8 +659,8 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "quality_rejected:domain_not_allowlisted": 9,
-    "filtered:weak_business_signal": 28,
+    "quality_rejected:domain_not_allowlisted": 8,
+    "filtered:weak_business_signal": 29,
     "filtered:off_topic": 2,
     "quality_rejected:blocklisted_domain": 1
    },
@@ -546,18 +689,21 @@
     "vocal.media": 1,
     "konsulteer.com": 1,
     "app.dealroom.co": 1,
-    "digitimes.com": 1,
     "ca.finance.yahoo.com": 1,
     "tradingview.com": 1,
     "finance.biggo.com": 1,
     "aiweekly.co": 1,
     "thenewstack.io": 1,
-    "fortuneindia.com": 1,
+    "digg.com": 1,
     "community.nasscom.in": 1,
-    "weex.com": 1
+    "actu.epfl.ch": 1,
+    "thekorean.today": 1
    },
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_enterprise_ai",
@@ -588,8 +734,8 @@
     "hackernoon.com": 2,
     "fortune.com": 1,
     "biometricupdate.com": 1,
-    "usatoday.com": 1,
     "finance.yahoo.com": 1,
+    "usatoday.com": 1,
     "kmworld.com": 1,
     "citybiz.co": 1,
     "t.co": 1,
@@ -619,9 +765,15 @@
     "fortune.com": 1,
     "reuters.com": 1
    },
-   "categories": {
+   "primary_categories": {
     "enterprise_ai": 2
-   }
+   },
+   "mentioned_categories": {
+    "enterprise_ai": 2,
+    "talent": 2
+   },
+   "matched_items": 2,
+   "multi_label_items": 2
   },
   {
    "source_id": "gn_foundry",
@@ -643,7 +795,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_neoclouds",
@@ -665,7 +820,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_data_cloud",
@@ -687,7 +845,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_ai_funding",
@@ -709,7 +870,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_ai_regulation",
@@ -731,7 +895,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_chips",
@@ -753,7 +920,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_ma",
@@ -775,7 +945,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_earnings",
@@ -797,7 +970,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_exec",
@@ -819,7 +995,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_product",
@@ -841,7 +1020,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_uk_tech",
@@ -863,7 +1045,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "hackernews",
@@ -885,7 +1070,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gdelt",
@@ -907,7 +1095,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   }
  ]
 }

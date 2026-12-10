@@ -1,73 +1,73 @@
 {
- "schema": "signal-desk/run-report/v1",
+ "schema": "signal-desk/run-report/v2",
  "run_id": "tier1-replay",
  "trigger": "local",
- "started_at": "2026-12-10T01:54:58.190619+00:00",
- "finished_at": "2026-12-10T01:57:16.258654+00:00",
- "duration_seconds": 138.1,
+ "started_at": "2026-12-10T02:13:05.840533+00:00",
+ "finished_at": "2026-12-10T02:15:28.108767+00:00",
+ "duration_seconds": 142.3,
  "totals": {
   "sources": 33,
   "sources_ok": 22,
   "sources_failed": 1,
   "fetched": 655,
-  "filtered": 238,
-  "quality_rejected": 254,
+  "filtered": 242,
+  "quality_rejected": 249,
   "duplicate_in_batch": 8,
   "duplicate_in_archive": 4,
-  "inserted": 151,
+  "inserted": 152,
   "published": 0,
   "held_back": 0
  },
- "categories": {
+ "primary_categories": {
   "chips": {
    "label": "Semiconductors / GPUs / networking",
-   "inserted": 38,
-   "share": 0.2517
+   "inserted": 39,
+   "share": 0.2566
   },
   "unknown": {
    "label": "Unclassified",
    "inserted": 27,
-   "share": 0.1788
+   "share": 0.1776
   },
   "models": {
    "label": "Foundation models / model releases",
    "inserted": 25,
-   "share": 0.1656
+   "share": 0.1645
   },
   "data_center": {
    "label": "Data centers / power / cooling",
    "inserted": 15,
-   "share": 0.0993
+   "share": 0.0987
   },
   "funding": {
    "label": "Funding / venture capital",
    "inserted": 13,
-   "share": 0.0861
+   "share": 0.0855
   },
   "enterprise_ai": {
    "label": "Enterprise AI / SaaS / deployment",
    "inserted": 13,
-   "share": 0.0861
+   "share": 0.0855
   },
   "ma": {
    "label": "M&A / strategic partnerships",
    "inserted": 7,
-   "share": 0.0464
+   "share": 0.0461
   },
   "talent": {
    "label": "Talent / executive moves",
    "inserted": 4,
-   "share": 0.0265
+   "share": 0.0263
   },
   "robotics": {
    "label": "Robotics / autonomous systems",
    "inserted": 3,
-   "share": 0.0199
+   "share": 0.0197
   },
   "regulation": {
    "label": "AI regulation / policy / antitrust",
    "inserted": 3,
-   "share": 0.0199
+   "share": 0.0197
   },
   "ai_infra": {
    "label": "AI infrastructure / inference / cloud",
@@ -80,17 +80,79 @@
    "share": 0.0066
   }
  },
- "unknown_category_share": 0.1788,
- "unresolved_publishers": {
-  "JD Supra": 1,
-  "Cineuropa": 1,
-  "Mayer Brown": 1,
-  "The National Law Review": 1,
-  "White & Case LLP": 1,
-  "Social Europe": 1,
-  "Henrico Citizen": 1,
-  "shattered.io": 1
+ "mentioned_categories": {
+  "chips": {
+   "label": "Semiconductors / GPUs / networking",
+   "mentions": 39,
+   "share": 0.1848
+  },
+  "models": {
+   "label": "Foundation models / model releases",
+   "mentions": 27,
+   "share": 0.128
+  },
+  "international": {
+   "label": "International AI business",
+   "mentions": 24,
+   "share": 0.1137
+  },
+  "funding": {
+   "label": "Funding / venture capital",
+   "mentions": 22,
+   "share": 0.1043
+  },
+  "enterprise_ai": {
+   "label": "Enterprise AI / SaaS / deployment",
+   "mentions": 21,
+   "share": 0.0995
+  },
+  "regulation": {
+   "label": "AI regulation / policy / antitrust",
+   "mentions": 18,
+   "share": 0.0853
+  },
+  "data_center": {
+   "label": "Data centers / power / cooling",
+   "mentions": 18,
+   "share": 0.0853
+  },
+  "ma": {
+   "label": "M&A / strategic partnerships",
+   "mentions": 13,
+   "share": 0.0616
+  },
+  "talent": {
+   "label": "Talent / executive moves",
+   "mentions": 10,
+   "share": 0.0474
+  },
+  "robotics": {
+   "label": "Robotics / autonomous systems",
+   "mentions": 8,
+   "share": 0.0379
+  },
+  "earnings": {
+   "label": "Big Tech earnings / capex",
+   "mentions": 7,
+   "share": 0.0332
+  },
+  "ai_infra": {
+   "label": "AI infrastructure / inference / cloud",
+   "mentions": 4,
+   "share": 0.019
+  }
  },
+ "mention_stats": {
+  "inserted": 152,
+  "mentions": 211,
+  "matched_items": 125,
+  "multi_label_items": 62,
+  "mention_coverage": 0.8224,
+  "multi_label_share": 0.4079,
+  "mentions_per_event": 1.388
+ },
+ "unknown_category_share": 0.1776,
+ "unresolved_publishers": {},
  "warnings": [],
  "sources": [
   {
@@ -113,7 +175,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "venturebeat_ai",
@@ -135,7 +200,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "the_verge",
@@ -157,7 +225,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "mit_tr",
@@ -186,10 +257,15 @@
    "inserted_publishers": {
     "technologyreview.com": 3
    },
-   "categories": {
+   "primary_categories": {
     "unknown": 2,
     "models": 1
-   }
+   },
+   "mentioned_categories": {
+    "models": 1
+   },
+   "matched_items": 1,
+   "multi_label_items": 0
   },
   {
    "source_id": "ars_technica",
@@ -211,7 +287,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "wired",
@@ -233,7 +312,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "crunchbase_news",
@@ -261,11 +343,17 @@
    "inserted_publishers": {
     "news.crunchbase.com": 4
    },
-   "categories": {
+   "primary_categories": {
     "funding": 2,
     "robotics": 1,
     "unknown": 1
-   }
+   },
+   "mentioned_categories": {
+    "funding": 2,
+    "robotics": 1
+   },
+   "matched_items": 3,
+   "multi_label_items": 0
   },
   {
    "source_id": "the_register",
@@ -287,7 +375,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "techcrunch_ai",
@@ -316,7 +407,7 @@
    "inserted_publishers": {
     "techcrunch.com": 16
    },
-   "categories": {
+   "primary_categories": {
     "chips": 3,
     "funding": 3,
     "unknown": 2,
@@ -326,7 +417,23 @@
     "enterprise_ai": 1,
     "ma": 1,
     "regulation": 1
-   }
+   },
+   "mentioned_categories": {
+    "funding": 4,
+    "chips": 3,
+    "regulation": 2,
+    "robotics": 2,
+    "data_center": 2,
+    "models": 2,
+    "ai_infra": 1,
+    "international": 1,
+    "earnings": 1,
+    "talent": 1,
+    "enterprise_ai": 1,
+    "ma": 1
+   },
+   "matched_items": 14,
+   "multi_label_items": 4
   },
   {
    "source_id": "cnbc_tech",
@@ -354,7 +461,7 @@
    "inserted_publishers": {
     "cnbc.com": 20
    },
-   "categories": {
+   "primary_categories": {
     "chips": 8,
     "unknown": 4,
     "models": 2,
@@ -364,7 +471,22 @@
     "robotics": 1,
     "regulation": 1,
     "funding": 1
-   }
+   },
+   "mentioned_categories": {
+    "chips": 8,
+    "regulation": 6,
+    "international": 4,
+    "talent": 3,
+    "ma": 3,
+    "earnings": 2,
+    "models": 2,
+    "data_center": 2,
+    "enterprise_ai": 1,
+    "robotics": 1,
+    "funding": 1
+   },
+   "matched_items": 16,
+   "multi_label_items": 10
   },
   {
    "source_id": "siliconangle",
@@ -392,13 +514,27 @@
    "inserted_publishers": {
     "siliconangle.com": 20
    },
-   "categories": {
+   "primary_categories": {
     "models": 6,
     "funding": 5,
     "chips": 4,
     "enterprise_ai": 4,
     "unknown": 1
-   }
+   },
+   "mentioned_categories": {
+    "funding": 9,
+    "enterprise_ai": 7,
+    "models": 6,
+    "chips": 4,
+    "earnings": 2,
+    "robotics": 2,
+    "data_center": 1,
+    "ma": 1,
+    "regulation": 1,
+    "international": 1
+   },
+   "matched_items": 19,
+   "multi_label_items": 10
   },
   {
    "source_id": "infoq_ai",
@@ -427,12 +563,21 @@
    "inserted_publishers": {
     "infoq.com": 10
    },
-   "categories": {
+   "primary_categories": {
     "models": 5,
     "unknown": 3,
     "chips": 1,
     "enterprise_ai": 1
-   }
+   },
+   "mentioned_categories": {
+    "models": 6,
+    "enterprise_ai": 3,
+    "chips": 1,
+    "ai_infra": 1,
+    "earnings": 1
+   },
+   "matched_items": 7,
+   "multi_label_items": 4
   },
   {
    "source_id": "openai_news",
@@ -461,12 +606,20 @@
    "inserted_publishers": {
     "openai.com": 7
    },
-   "categories": {
+   "primary_categories": {
     "unknown": 3,
     "enterprise_ai": 2,
     "models": 1,
     "ma": 1
-   }
+   },
+   "mentioned_categories": {
+    "enterprise_ai": 2,
+    "ma": 2,
+    "models": 1,
+    "earnings": 1
+   },
+   "matched_items": 4,
+   "multi_label_items": 1
   },
   {
    "source_id": "google_blog_ai",
@@ -494,11 +647,18 @@
    "inserted_publishers": {
     "blog.google": 11
    },
-   "categories": {
+   "primary_categories": {
     "models": 7,
     "unknown": 3,
     "chips": 1
-   }
+   },
+   "mentioned_categories": {
+    "models": 8,
+    "chips": 1,
+    "ma": 1
+   },
+   "matched_items": 8,
+   "multi_label_items": 2
   },
   {
    "source_id": "datacenterdynamics",
@@ -526,12 +686,24 @@
    "inserted_publishers": {
     "datacenterdynamics.com": 16
    },
-   "categories": {
+   "primary_categories": {
     "data_center": 11,
     "chips": 2,
     "unknown": 2,
     "talent": 1
-   }
+   },
+   "mentioned_categories": {
+    "data_center": 12,
+    "international": 4,
+    "chips": 2,
+    "talent": 1,
+    "robotics": 1,
+    "ma": 1,
+    "funding": 1,
+    "enterprise_ai": 1
+   },
+   "matched_items": 14,
+   "multi_label_items": 8
   },
   {
    "source_id": "blocksandfiles",
@@ -559,13 +731,22 @@
    "inserted_publishers": {
     "blocksandfiles.com": 6
    },
-   "categories": {
+   "primary_categories": {
     "chips": 2,
     "ai_infra": 1,
     "unknown": 1,
     "enterprise_ai": 1,
     "regulation": 1
-   }
+   },
+   "mentioned_categories": {
+    "enterprise_ai": 2,
+    "chips": 2,
+    "ai_infra": 1,
+    "international": 1,
+    "regulation": 1
+   },
+   "matched_items": 5,
+   "multi_label_items": 2
   },
   {
    "source_id": "microsoft_blog",
@@ -587,7 +768,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "aws_whats_new",
@@ -609,7 +793,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_inference",
@@ -619,8 +806,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 30,
-   "quality_rejected": 10,
+   "filtered": 31,
+   "quality_rejected": 9,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
    "inserted": 0,
@@ -629,8 +816,8 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "quality_rejected:domain_not_allowlisted": 9,
-    "filtered:weak_business_signal": 28,
+    "quality_rejected:domain_not_allowlisted": 8,
+    "filtered:weak_business_signal": 29,
     "filtered:off_topic": 2,
     "quality_rejected:blocklisted_domain": 1
    },
@@ -659,18 +846,21 @@
     "vocal.media": 1,
     "konsulteer.com": 1,
     "app.dealroom.co": 1,
-    "digitimes.com": 1,
     "ca.finance.yahoo.com": 1,
     "tradingview.com": 1,
     "finance.biggo.com": 1,
     "aiweekly.co": 1,
     "thenewstack.io": 1,
-    "fortuneindia.com": 1,
+    "digg.com": 1,
     "community.nasscom.in": 1,
-    "weex.com": 1
+    "actu.epfl.ch": 1,
+    "thekorean.today": 1
    },
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_enterprise_ai",
@@ -701,8 +891,8 @@
     "hackernoon.com": 2,
     "fortune.com": 1,
     "biometricupdate.com": 1,
-    "usatoday.com": 1,
     "finance.yahoo.com": 1,
+    "usatoday.com": 1,
     "kmworld.com": 1,
     "citybiz.co": 1,
     "t.co": 1,
@@ -732,9 +922,15 @@
     "fortune.com": 1,
     "reuters.com": 1
    },
-   "categories": {
+   "primary_categories": {
     "enterprise_ai": 2
-   }
+   },
+   "mentioned_categories": {
+    "enterprise_ai": 2,
+    "talent": 2
+   },
+   "matched_items": 2,
+   "multi_label_items": 2
   },
   {
    "source_id": "gn_foundry",
@@ -754,32 +950,34 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "quality_rejected:domain_not_allowlisted": 26,
+    "quality_rejected:domain_not_allowlisted": 27,
     "filtered:off_topic": 2,
-    "quality_rejected:blocklisted_domain": 10,
+    "quality_rejected:blocklisted_domain": 9,
     "filtered:weak_business_signal": 2
    },
    "publishers": {
     "kbtx.com": 5,
-    "finance.biggo.com": 3,
     "kcentv.com": 2,
     "247wallst.com": 2,
     "tikr.com": 2,
-    "theeagle.com": 2,
+    "finance.biggo.com": 2,
     "dataconomy.com": 1,
     "finance.yahoo.com": 1,
+    "benzinga.com": 1,
     "kjzz.org": 1,
-    "thefoothillsfocus.com": 1,
     "fool.com": 1,
     "fox10phoenix.com": 1,
-    "marketwatch.com": 1,
-    "azbigmedia.com": 1,
+    "thefoothillsfocus.com": 1,
     "dig.watch": 1,
+    "azbigmedia.com": 1,
     "seekingalpha.com": 1,
+    "marketwatch.com": 1,
+    "theeagle.com": 1,
     "kxxv.com": 1,
+    "moomoo.com": 1,
     "nai500.com": 1,
-    "eletric-vehicles.com": 1,
     "marketscreener.com": 1,
+    "eletric-vehicles.com": 1,
     "cnevpost.com": 1,
     "analyticsindiamag.com": 1,
     "digitimes.com": 1,
@@ -787,12 +985,15 @@
     "taiwannews.com.tw": 1,
     "tradingkey.com": 1,
     "quoteddata.com": 1,
-    "mlq.ai": 1,
     "rti.org.tw": 1,
+    "mlq.ai": 1,
     "kalkinemedia.com": 1
    },
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_neoclouds",
@@ -849,11 +1050,19 @@
     "fortune.com": 1,
     "axios.com": 1
    },
-   "categories": {
+   "primary_categories": {
     "ai_infra": 1,
     "talent": 1,
     "enterprise_ai": 1
-   }
+   },
+   "mentioned_categories": {
+    "funding": 2,
+    "ai_infra": 1,
+    "talent": 1,
+    "enterprise_ai": 1
+   },
+   "matched_items": 3,
+   "multi_label_items": 2
   },
   {
    "source_id": "gn_data_cloud",
@@ -863,8 +1072,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 33,
-   "quality_rejected": 7,
+   "filtered": 34,
+   "quality_rejected": 6,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
    "inserted": 0,
@@ -873,9 +1082,9 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "filtered:weak_business_signal": 31,
+    "filtered:weak_business_signal": 32,
     "quality_rejected:domain_not_allowlisted": 4,
-    "quality_rejected:blocklisted_domain": 3,
+    "quality_rejected:blocklisted_domain": 2,
     "filtered:off_topic": 2
    },
    "publishers": {
@@ -883,7 +1092,6 @@
     "snowflake.com": 3,
     "finance.yahoo.com": 2,
     "analyticsindiamag.com": 2,
-    "finance.biggo.com": 2,
     "wtap.com": 1,
     "venturebeat.com": 1,
     "wqow.com": 1,
@@ -894,6 +1102,7 @@
     "rcmp.ca": 1,
     "01net.it": 1,
     "kygo.com": 1,
+    "ca.finance.yahoo.com": 1,
     "uk.finance.yahoo.com": 1,
     "sussexexpress.co.uk": 1,
     "nasdaq.com": 1,
@@ -904,6 +1113,7 @@
     "benzinga.com": 1,
     "wsfa.com": 1,
     "marketscreener.com": 1,
+    "finance.biggo.com": 1,
     "maxpreps.com": 1,
     "seekingalpha.com": 1,
     "prnewswire.com": 1,
@@ -914,7 +1124,10 @@
     "streetinsider.com": 1
    },
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_ai_funding",
@@ -924,8 +1137,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 22,
-   "quality_rejected": 11,
+   "filtered": 23,
+   "quality_rejected": 10,
    "duplicate_in_batch": 2,
    "duplicate_in_archive": 0,
    "inserted": 5,
@@ -934,19 +1147,19 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "filtered:weak_business_signal": 22,
-    "quality_rejected:domain_not_allowlisted": 11
+    "filtered:weak_business_signal": 23,
+    "quality_rejected:domain_not_allowlisted": 10
    },
    "publishers": {
     "techcrunch.com": 4,
     "siliconangle.com": 4,
+    "wsj.com": 2,
     "geekwire.com": 2,
     "americanbazaaronline.com": 1,
     "news.crunchbase.com": 1,
     "ohiotechnews.com": 1,
     "wixx.com": 1,
     "astanatimes.com": 1,
-    "wsj.com": 1,
     "cfodive.com": 1,
     "bloomberg.com": 1,
     "eu-startups.com": 1,
@@ -961,15 +1174,14 @@
     "tradingview.com": 1,
     "techfundingnews.com": 1,
     "bizjournals.com": 1,
-    "tvpworld.com": 1,
     "technode.com": 1,
     "app.dealroom.co": 1,
     "therecursive.com": 1,
-    "ynetnews.com": 1,
+    "tvpworld.com": 1,
     "calcalistech.com": 1,
+    "ynetnews.com": 1,
     "techgig.com": 1,
     "aithority.com": 1,
-    "kr-asia.com": 1,
     "autonews.gasgoo.com": 1
    },
    "inserted_publishers": {
@@ -978,12 +1190,20 @@
     "tech.eu": 1,
     "siliconangle.com": 1
    },
-   "categories": {
+   "primary_categories": {
     "funding": 2,
     "data_center": 1,
     "international": 1,
     "unknown": 1
-   }
+   },
+   "mentioned_categories": {
+    "funding": 3,
+    "data_center": 1,
+    "robotics": 1,
+    "international": 1
+   },
+   "matched_items": 4,
+   "multi_label_items": 2
   },
   {
    "source_id": "gn_ai_regulation",
@@ -993,8 +1213,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 26,
-   "quality_rejected": 14,
+   "filtered": 27,
+   "quality_rejected": 13,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
    "inserted": 0,
@@ -1003,43 +1223,48 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "filtered:weak_business_signal": 26,
-    "quality_rejected:gn_untrusted_name": 2,
-    "quality_rejected:domain_not_allowlisted": 9,
+    "filtered:weak_business_signal": 27,
+    "quality_rejected:domain_not_allowlisted": 10,
     "quality_rejected:blocklisted_domain": 3
    },
    "publishers": {
-    "news.google.com": 8,
+    "jdsupra.com": 4,
     "iapp.org": 2,
     "aimagazine.com": 2,
-    "jdsupra.com": 2,
+    "whitecase.com": 2,
+    "aiweekly.co": 2,
     "neoteo.com": 2,
     "bioengineer.org": 2,
     "blogs.microsoft.com": 1,
+    "mayerbrown.com": 1,
     "economist.com": 1,
     "techpolicy.press": 1,
+    "natlawreview.com": 1,
     "reply.com": 1,
     "statescoop.com": 1,
     "theparliamentmagazine.eu": 1,
-    "aiweekly.co": 1,
     "finance.biggo.com": 1,
     "devdiscourse.com": 1,
+    "calmatters.org": 1,
     "thenextweb.com": 1,
+    "socialeurope.eu": 1,
     "fieldfisher.com": 1,
-    "whitecase.com": 1,
     "su.ac.za": 1,
     "mexicobusiness.news": 1,
     "geekwire.com": 1,
+    "henricocitizen.com": 1,
+    "shattered.io": 1,
     "missoulacurrent.com": 1,
     "cnn.com": 1,
     "abc10.com": 1,
-    "securityboulevard.com": 1,
     "techzine.eu": 1,
-    "pasqualepillitteri.it": 1,
-    "newswav.com": 1
+    "pasqualepillitteri.it": 1
    },
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_chips",
@@ -1050,16 +1275,16 @@
    "error_type": "",
    "fetched": 40,
    "filtered": 1,
-   "quality_rejected": 22,
+   "quality_rejected": 21,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
-   "inserted": 17,
+   "inserted": 18,
    "published": 0,
    "held_back": 0,
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "quality_rejected:domain_not_allowlisted": 18,
+    "quality_rejected:domain_not_allowlisted": 17,
     "quality_rejected:blocklisted_domain": 4,
     "filtered:weak_business_signal": 1
    },
@@ -1068,45 +1293,52 @@
     "bloomberg.com": 4,
     "washingtonpost.com": 3,
     "reuters.com": 3,
+    "bbc.com": 2,
     "npr.org": 2,
     "nypost.com": 2,
     "justsecurity.org": 1,
-    "arstechnica.com": 1,
     "the1a.org": 1,
+    "arstechnica.com": 1,
     "thehill.com": 1,
     "finance.yahoo.com": 1,
-    "bbc.com": 1,
     "theinformation.com": 1,
-    "trentonian.com": 1,
     "ms.now": 1,
     "wbur.org": 1,
     "cbsnews.com": 1,
     "nbcnews.com": 1,
+    "pottsmerc.com": 1,
     "wsj.com": 1,
     "sjvsun.com": 1,
     "abcnews.com": 1,
-    "nbcpalmsprings.com": 1,
     "pbs.org": 1,
+    "nbcpalmsprings.com": 1,
     "apnews.com": 1,
-    "fool.com": 1,
     "koreajoongangdaily.com": 1,
     "localnews8.com": 1,
-    "dailyfreeman.com": 1
+    "fool.com": 1
    },
    "inserted_publishers": {
     "nytimes.com": 4,
     "bloomberg.com": 3,
     "reuters.com": 3,
+    "bbc.com": 2,
     "npr.org": 2,
     "arstechnica.com": 1,
-    "bbc.com": 1,
     "theinformation.com": 1,
     "wsj.com": 1,
     "apnews.com": 1
    },
-   "categories": {
-    "chips": 17
-   }
+   "primary_categories": {
+    "chips": 18
+   },
+   "mentioned_categories": {
+    "chips": 18,
+    "international": 12,
+    "regulation": 8,
+    "talent": 1
+   },
+   "matched_items": 18,
+   "multi_label_items": 15
   },
   {
    "source_id": "gn_ma",
@@ -1136,13 +1368,13 @@
     "meritalk.com": 1,
     "theblock.co": 1,
     "fastcompany.com": 1,
-    "govciomedia.com": 1,
     "variety.com": 1,
+    "govciomedia.com": 1,
     "ppc.land": 1,
     "cms.law": 1,
     "siliconangle.com": 1,
-    "mashable.com": 1,
     "fortune.com": 1,
+    "mashable.com": 1,
     "citybiz.co": 1,
     "tvtechnology.com": 1,
     "cryptobriefing.com": 1,
@@ -1155,7 +1387,6 @@
     "indianexpress.com": 1,
     "en.tempo.co": 1,
     "myrepublica.nagariknetwork.com": 1,
-    "hospitalitybusiness.co.nz": 1,
     "retailbrew.com": 1,
     "techafricanews.com": 1,
     "npr.org": 1,
@@ -1167,16 +1398,22 @@
     "scmp.com": 1,
     "thejc.com": 1,
     "in.investing.com": 1,
-    "tradingview.com": 1
+    "tradingview.com": 1,
+    "ad-hoc-news.de": 1
    },
    "inserted_publishers": {
     "businessinsider.com": 2,
     "fortune.com": 1,
     "npr.org": 1
    },
-   "categories": {
+   "primary_categories": {
     "ma": 4
-   }
+   },
+   "mentioned_categories": {
+    "ma": 4
+   },
+   "matched_items": 4,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_earnings",
@@ -1186,8 +1423,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 8,
-   "quality_rejected": 32,
+   "filtered": 7,
+   "quality_rejected": 33,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
    "inserted": 0,
@@ -1196,13 +1433,13 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "quality_rejected:domain_not_allowlisted": 19,
+    "quality_rejected:domain_not_allowlisted": 20,
     "quality_rejected:blocklisted_domain": 13,
-    "filtered:off_topic": 5,
+    "filtered:off_topic": 4,
     "filtered:weak_business_signal": 3
    },
    "publishers": {
-    "tikr.com": 14,
+    "tikr.com": 15,
     "247wallst.com": 5,
     "seekingalpha.com": 3,
     "finance.yahoo.com": 3,
@@ -1215,12 +1452,14 @@
     "tradingview.com": 1,
     "en.tempo.co": 1,
     "fool.com": 1,
-    "pro.thestreet.com": 1,
     "forbesmiddleeast.com": 1,
     "simplywall.st": 1
    },
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_exec",
@@ -1230,8 +1469,8 @@
    "fetch_status": "ok",
    "error_type": "",
    "fetched": 40,
-   "filtered": 7,
-   "quality_rejected": 32,
+   "filtered": 8,
+   "quality_rejected": 31,
    "duplicate_in_batch": 0,
    "duplicate_in_archive": 0,
    "inserted": 1,
@@ -1240,14 +1479,14 @@
    "published_from_inserted": 0,
    "balanced": true,
    "reject_reasons": {
-    "filtered:weak_business_signal": 7,
-    "quality_rejected:domain_not_allowlisted": 24,
-    "quality_rejected:blocklisted_domain": 8
+    "filtered:weak_business_signal": 8,
+    "quality_rejected:domain_not_allowlisted": 25,
+    "quality_rejected:blocklisted_domain": 6
    },
    "publishers": {
     "bizjournals.com": 3,
     "finance.yahoo.com": 2,
-    "wisevoter.com": 2,
+    "mlq.ai": 2,
     "blogs.microsoft.com": 1,
     "endpoints.news": 1,
     "northcountrypublicradio.org": 1,
@@ -1255,10 +1494,10 @@
     "asicentral.com": 1,
     "fortune.com": 1,
     "bloodhorse.com": 1,
-    "cdomagazine.tech": 1,
-    "esports.gg": 1,
     "romesentinel.com": 1,
+    "esports.gg": 1,
     "just-food.com": 1,
+    "cdomagazine.tech": 1,
     "yahoo.com": 1,
     "briefs.co": 1,
     "techrepublic.com": 1,
@@ -1266,28 +1505,33 @@
     "techcabal.com": 1,
     "dailytechnewsshow.com": 1,
     "thetimes.com": 1,
-    "ndtv.com": 1,
-    "mlq.ai": 1,
     "bandt.com.au": 1,
+    "ndtv.com": 1,
     "prnewswire.com": 1,
-    "itweb.co.za": 1,
     "thecondia.com": 1,
-    "prweek.co.uk": 1,
+    "sltrib.com": 1,
+    "ddnews.gov.in": 1,
+    "itweb.co.za": 1,
+    "tipranks.com": 1,
     "exchange4media.com": 1,
     "thestar.com.my": 1,
-    "sltrib.com": 1,
-    "tipranks.com": 1,
+    "prweek.co.uk": 1,
     "indiatoday.in": 1,
     "beliefnet.com": 1,
-    "medium.com": 1,
-    "gurufocus.com": 1
+    "gurufocus.com": 1,
+    "wisevoter.com": 1
    },
    "inserted_publishers": {
     "fortune.com": 1
    },
-   "categories": {
+   "primary_categories": {
     "talent": 1
-   }
+   },
+   "mentioned_categories": {
+    "talent": 1
+   },
+   "matched_items": 1,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_product",
@@ -1317,9 +1561,9 @@
     "bloomberg.com": 3,
     "tradingview.com": 2,
     "testingcatalog.com": 2,
-    "manilatimes.net": 2,
     "siliconangle.com": 1,
     "variety.com": 1,
+    "tmcnet.com": 1,
     "finance.yahoo.com": 1,
     "marketscreener.com": 1,
     "news-medical.net": 1,
@@ -1333,6 +1577,7 @@
     "arstechnica.com": 1,
     "globenewswire.com": 1,
     "musicbusinessworldwide.com": 1,
+    "manilatimes.net": 1,
     "legaltechnology.com": 1,
     "practicalecommerce.com": 1,
     "afr.com": 1,
@@ -1352,11 +1597,17 @@
     "techcrunch.com": 1,
     "arstechnica.com": 1
    },
-   "categories": {
+   "primary_categories": {
     "unknown": 4,
     "models": 1,
     "enterprise_ai": 1
-   }
+   },
+   "mentioned_categories": {
+    "models": 1,
+    "enterprise_ai": 1
+   },
+   "matched_items": 2,
+   "multi_label_items": 0
   },
   {
    "source_id": "gn_uk_tech",
@@ -1378,7 +1629,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "hackernews",
@@ -1400,7 +1654,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   },
   {
    "source_id": "gdelt",
@@ -1422,7 +1679,10 @@
    "reject_reasons": {},
    "publishers": {},
    "inserted_publishers": {},
-   "categories": {}
+   "primary_categories": {},
+   "mentioned_categories": {},
+   "matched_items": 0,
+   "multi_label_items": 0
   }
  ]
 }

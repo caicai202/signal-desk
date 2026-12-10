@@ -31,6 +31,18 @@ terminal bucket:
 draft queue, so an event written last week can be published today. They are
 reported per source separately, and `published_from_inserted` records how much of
 today's publishing actually came from today's inserts.
+
+Topics are reported from two angles, because they answer different questions:
+
+  primary_categories    one bucket per inserted event (the first rule hit).
+                        "What is this story mainly about?" — sums to `inserted`.
+  mentioned_categories  every rule hit for every inserted event, each category at
+                        most once per event. "Which events also touch another
+                        topic?" — sums to `mentions` (> inserted whenever stories
+                        are multi-topic), so it must never be read as a share of
+                        inserted. `mention_coverage` is the share of inserted
+                        events with at least one real match, `multi_label_share`
+                        the share hitting two or more.
 """
 from __future__ import annotations
 
@@ -45,7 +57,7 @@ from urllib.parse import urlparse
 from ..sources.base import Item
 from .taxonomy import LABELS, UNKNOWN, classify
 
-SCHEMA = "signal-desk/run-report/v1"
+SCHEMA = "signal-desk/run-report/v2"
 
 FETCHED = "fetched"
 FILTERED = "filtered"
@@ -94,7 +106,11 @@ class SourceFlow:
     reject_reasons: Counter = field(default_factory=Counter)
     publishers: Counter = field(default_factory=Counter)
     inserted_publishers: Counter = field(default_factory=Counter)
-    categories: Counter = field(default_factory=Counter)
+    primary_categories: Counter = field(default_factory=Counter)
+    mentioned_categories: Counter = field(default_factory=Counter)
+    matched_items: int = 0        # inserted items with at least one real match
+    multi_label_items: int = 0    # inserted items matching two or more categories
+
 
     @property
     def balanced(self) -> bool:
@@ -121,7 +137,10 @@ class SourceFlow:
             reject_reasons=dict(self.reject_reasons),
             publishers=dict(self.publishers.most_common()),
             inserted_publishers=dict(self.inserted_publishers.most_common()),
-            categories=dict(self.categories.most_common()),
+            primary_categories=dict(self.primary_categories.most_common()),
+            mentioned_categories=dict(self.mentioned_categories.most_common()),
+            matched_items=self.matched_items,
+            multi_label_items=self.multi_label_items,
         )
 
 
@@ -196,8 +215,16 @@ class RunMetrics:
             domain = publisher_domain(item)
             if domain:
                 flow.inserted_publishers[domain] += 1
-            primary, _ = classify(item.title, item.summary)
-            flow.categories[primary] += 1
+            primary, matches = classify(item.title, item.summary)
+            flow.primary_categories[primary] += 1
+            # `matches` is already de-duplicated per item (one slug per rule), so
+            # a story mentioning chips twice still counts once as chips here.
+            for slug in matches:
+                flow.mentioned_categories[slug] += 1
+            if matches:
+                flow.matched_items += 1
+            if len(matches) > 1:
+                flow.multi_label_items += 1
 
     def record_publish(self, source_id: str, source_name: str, published: bool,
                        from_inserted: bool = False) -> None:
@@ -239,16 +266,46 @@ class RunMetrics:
             "held_back": s("held_back"),
         }
 
-    def category_totals(self) -> dict:
-        """Inserted events by content-level topic (not the source's static tag)."""
+    def _category_block(self, attr: str, basis: str) -> dict:
         counts = Counter()
         for flow in self.flows.values():
-            counts.update(flow.categories)
+            counts.update(getattr(flow, attr))
         total = sum(counts.values())
         return OrderedDict(
-            (slug, {"label": LABELS.get(slug, slug), "inserted": n,
+            (slug, {"label": LABELS.get(slug, slug), basis: n,
                     "share": round(n / total, 4) if total else 0.0})
             for slug, n in counts.most_common()
+        )
+
+    def primary_category_totals(self) -> dict:
+        """One bucket per inserted event: "what is this story mainly about?".
+
+        `share` is a share of the inserted events, so the column sums to 1.
+        """
+        return self._category_block("primary_categories", "inserted")
+
+    def mentioned_category_totals(self) -> dict:
+        """Every topic an inserted event touches; one count per event per topic.
+
+        `share` is a share of all mentions, not of inserted events, and the total
+        can exceed `inserted` — that is the point: it shows stories that also
+        bear on another topic (a chip-export story is also a regulation story).
+        """
+        return self._category_block("mentioned_categories", "mentions")
+
+    def mention_stats(self) -> dict:
+        inserted = sum(sum(f.primary_categories.values()) for f in self.flows.values())
+        matched = sum(f.matched_items for f in self.flows.values())
+        multi = sum(f.multi_label_items for f in self.flows.values())
+        mentions = sum(sum(f.mentioned_categories.values()) for f in self.flows.values())
+        return OrderedDict(
+            inserted=inserted,
+            mentions=mentions,
+            matched_items=matched,
+            multi_label_items=multi,
+            mention_coverage=round(matched / inserted, 4) if inserted else 0.0,
+            multi_label_share=round(multi / inserted, 4) if inserted else 0.0,
+            mentions_per_event=round(mentions / inserted, 3) if inserted else 0.0,
         )
 
     def to_dict(self) -> dict:
@@ -261,7 +318,9 @@ class RunMetrics:
             finished_at=finished.isoformat(),
             duration_seconds=round((finished - self.started_at).total_seconds(), 1),
             totals=self.totals(),
-            categories=self.category_totals(),
+            primary_categories=self.primary_category_totals(),
+            mentioned_categories=self.mentioned_category_totals(),
+            mention_stats=self.mention_stats(),
             unknown_category_share=self._unknown_share(),
             unresolved_publishers=dict(self.unresolved_publishers.most_common()),
             warnings=self.warnings,
@@ -269,10 +328,10 @@ class RunMetrics:
         )
 
     def _unknown_share(self) -> float:
-        total = sum(sum(f.categories.values()) for f in self.flows.values())
+        total = sum(sum(f.primary_categories.values()) for f in self.flows.values())
         if not total:
             return 0.0
-        unknown = sum(f.categories.get(UNKNOWN, 0) for f in self.flows.values())
+        unknown = sum(f.primary_categories.get(UNKNOWN, 0) for f in self.flows.values())
         return round(unknown / total, 4)
 
     def write(self, directory: Path) -> Path:
@@ -314,7 +373,27 @@ class RunMetrics:
             f"{t[DUPLICATE_IN_ARCHIVE]:5d} {t[INSERTED]:4d} {t['published']:4d} "
             f"{t['held_back']:5d}"
         )
+        lines.append(self.topic_line())
         return "\n".join(lines)
+
+    def topic_line(self) -> str:
+        """One compact line: top topics by primary, then by mention.
+
+        The log is the durable copy of the report in CI, so the two taxonomy views
+        have to be legible there too — otherwise "chips dominates" is the only
+        thing a reader can conclude.
+        """
+        primary = list(self.primary_category_totals().items())[:4]
+        mentioned = list(self.mentioned_category_totals().items())[:4]
+        stats = self.mention_stats()
+
+        def fmt(block):
+            return ", ".join(f"{slug} {d.get('inserted', d.get('mentions', 0))}"
+                             for slug, d in block) or "-"
+
+        return (f"{'topics':22s} primary {fmt(primary)} | mentioned {fmt(mentioned)} "
+                f"| matched {stats['matched_items']}/{stats['inserted']} "
+                f"multi {stats['multi_label_items']} mentions {stats['mentions']}")
 
 
 def _error_type(error: str | None) -> str:
