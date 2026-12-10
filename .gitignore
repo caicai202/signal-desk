@@ -16,6 +16,10 @@ data/*.db-*
 # above do not cover: a .db copy was one `git add -A` away from entering history.
 data/*.db.*
 data/images/
+# Per-run source accounting. Written on every run and read by whoever is
+# debugging a quiet day; it is machine output, not source. One representative
+# report is committed under docs/examples/ instead.
+data/run_reports/
 
 # Local snapshots — a database must never enter the repository
 database_backups/

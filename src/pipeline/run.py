@@ -10,9 +10,10 @@ from ..config import Settings
 from ..sources.base import Item
 from ..storage import Database, Event, EventEntity
 from .entities import EntityExtractor
-from .fetch import FetchReport, dedupe, fetch_all
-from .filter import filter_items
+from .fetch import FetchReport, dedupe_report, fetch_all
+from .filter import attribute as attribute_gate
 from .rewrite import is_boilerplate_note, rewrite_item
+from .source_metrics import RunMetrics
 
 
 @dataclass
@@ -23,6 +24,7 @@ class RunReport:
     entities_linked: int
     filtered_out: int = 0
     held_back: int = 0
+    metrics: RunMetrics | None = None
 
     def summary(self) -> str:
         return (
@@ -56,14 +58,25 @@ def run_pipeline(
     items: list[Item] | None = None,
     publish: bool = True,
     only_draft_ids=None,
+    metrics: RunMetrics | None = None,
 ) -> RunReport:
     """Fetch (or accept provided items), process, and optionally publish."""
     report = fetch_all(settings, source_ids) if items is None else None
     raw = items if items is not None else (report.all_items if report else [])
-    relevant, filtered_out = filter_items(raw)
-    clean = dedupe(relevant)
 
-    new_events = db.save_items(clean)
+    metrics = metrics or RunMetrics(settings.sources)
+    if report is not None:
+        metrics.record_fetch(report)
+
+    kept, rejected = attribute_gate(raw)
+    clean, dedupe_dropped = dedupe_report(kept)
+    metrics.record_gate(rejected)
+    metrics.record_dedupe(dedupe_dropped)
+
+    inserted, already_stored = db.save_items_detailed(clean)
+    metrics.record_insert(inserted, already_stored)
+    new_events = len(inserted)
+    inserted_ids = {item.id for item in inserted}
     extractor = EntityExtractor(settings, db)
 
     # Read a snapshot of draft events, then close the session before any writes.
@@ -148,16 +161,26 @@ def run_pipeline(
                         event.editor_note = note
                     if require_judgment and is_boilerplate_note(judgment):
                         held_back += 1
+                        metrics.record_publish(
+                            row["source_id"], row["source_name"], published=False
+                        )
                     else:
                         event.status = "published"
                         published += 1
+                        metrics.record_publish(
+                            row["source_id"], row["source_name"], published=True,
+                            from_inserted=row["id"] in inserted_ids,
+                        )
             s.commit()
+
+    metrics.finish()
 
     return RunReport(
         fetch=report if report else FetchReport([]),
         new_events=new_events,
         published=published,
         entities_linked=links,
-        filtered_out=filtered_out,
+        filtered_out=len(rejected),
         held_back=held_back,
+        metrics=metrics,
     )

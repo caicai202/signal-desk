@@ -114,11 +114,21 @@ class Database:
 
     def save_items(self, items: list[Item]) -> int:
         """Insert new source items as draft events. Returns number inserted."""
-        added = 0
+        return len(self.save_items_detailed(items)[0])
+
+    def save_items_detailed(self, items: list[Item]) -> tuple[list[Item], list[Item]]:
+        """Insert items, reporting which rows were new and which already existed.
+
+        The run report needs "this URL was already in the archive" as a first
+        class outcome, not as `len(items) - inserted`. Returns
+        `(inserted_items, existing_items)`, both in input order.
+        """
+        inserted: list[Item] = []
+        existing: list[Item] = []
         with self.session() as s:
             for item in items:
-                exists = s.get(Event, item.id)
-                if exists:
+                if s.get(Event, item.id):
+                    existing.append(item)
                     continue
                 s.add(Event(
                     id=item.id,
@@ -133,9 +143,9 @@ class Database:
                     score=item.score,
                     status="draft",
                 ))
-                added += 1
+                inserted.append(item)
             s.commit()
-        return added
+        return inserted, existing
 
     def ensure_entity(self, name: str, slug: str, kind: str, description: str = "", derived: int = 0) -> Entity:
         """Atomic upsert — tolerates concurrent callers racing on the same name."""

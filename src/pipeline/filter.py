@@ -73,22 +73,29 @@ def _latin_ratio(text: str) -> float:
     return sum(1 for c in letters if ord(c) < 128) / len(letters)
 
 
-def _score(item: Item) -> int:
+def _score_detail(item: Item) -> tuple[int, str]:
+    """Return (score, reason). A negative score carries the rejection reason.
+
+    The reason is part of the return value rather than a side effect so the run
+    report can say *why* a source lost its items. The old `_score` contract
+    (`-1` for everything) made "noise", "off-topic" and "weak business signal"
+    indistinguishable in the only place anyone ever looked: the run log.
+    """
     text = f"{item.title} {item.summary}"
     if NOISE_SIGNALS.search(text):
-        return -1
+        return -1, "noise"
     # Consumer gadgets, stock tips and lifestyle clickbait are not AI-business
     # events, even when they originate from an otherwise credible outlet.
     if OFF_TOPIC.search(item.title) or _TICKER.search(item.title):
-        return -1
+        return -1, "off_topic"
     # Newsletter/digest wrappers and competition promos are not discrete events.
     if re.match(r"^(the download|weekly|daily brief|roundup|podcast|listen|"
                 r"our \d{4} .*competition|innovators under \d+)", item.title, re.I):
-        return -1
+        return -1, "digest_wrapper"
     # Google News / GDELT pull in non-English headlines; the site targets
     # US/UK readers, so drop anything that is not predominantly Latin script.
     if _latin_ratio(item.title) < 0.85:
-        return -1
+        return -1, "non_latin"
     score = len(BUSINESS_SIGNALS.findall(text))
     if BUSINESS_SIGNALS.search(item.title):
         score += 2
@@ -100,22 +107,63 @@ def _score(item: Item) -> int:
     # previously this rule only applied to Hacker News / GDELT, which let a lot
     # of off-topic wire copy through.
     if not has_entity and score < 3:
-        return -1
-    return score
+        return -1, "weak_business_signal"
+    return score, ""
+
+
+def _score(item: Item) -> int:
+    return _score_detail(item)[0]
+
+
+def reject_reason(item: Item) -> tuple[str, str] | None:
+    """Why this item will not be kept, as (stage, reason). None means kept.
+
+    Stages are the two distinct questions the gate answers, and they are kept
+    apart because they call for opposite fixes:
+
+      filtered         the story is not a business event (relevance/shape)
+      quality_rejected the publisher is not acceptable (allowlist/blocklist)
+
+    The order matches `_score` then `is_credible`, so attributing reasons never
+    changes which items survive.
+    """
+    score, reason = _score_detail(item)
+    if score < 0:
+        return "filtered", reason
+
+    from .source_quality import credibility_reason
+
+    bad = credibility_reason(item)
+    if bad:
+        return "quality_rejected", bad
+    return None
+
+
+def attribute(items: list[Item], enabled: bool = True) -> tuple[list[Item], list[tuple[Item, str, str]]]:
+    """Split items into (kept, rejected) where each rejection carries its reason.
+
+    `rejected` entries are `(item, stage, reason)`. The kept list is identical to
+    the one `filter_items` returns, in the same order — the attribution is a
+    by-product of the same decision, not a second pass that could disagree.
+    """
+    if not enabled:
+        return items, []
+
+    kept: list[Item] = []
+    rejected: list[tuple[Item, str, str]] = []
+    for item in items:
+        why = reject_reason(item)
+        if why is None:
+            kept.append(item)
+        else:
+            rejected.append((item, why[0], why[1]))
+    return kept, rejected
 
 
 def filter_items(items: list[Item], enabled: bool = True) -> tuple[list[Item], int]:
     """Return (kept items, number dropped)."""
-    if not enabled:
-        return items, 0
-
-    from .source_quality import is_credible
-
-    kept = [
-        item for item in items
-        if _score(item) >= 0 and is_credible(item)
-    ]
-    return kept, len(items) - len(kept)
+    kept, rejected = attribute(items, enabled=enabled)
+    return kept, len(rejected)
 
 
 # ---------------------------------------------------------------------------
