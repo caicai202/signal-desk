@@ -192,6 +192,15 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      # Cloudflare Pages refuses a whole upload for one file over 25 MiB, and
+      # the preview images are part of the cached archive — so a single
+      # oversized image fails every run from then on, never just once. The
+      # fetch path now refuses new ones; this clears the ones already stored
+      # and unsets their image_path so the page renders without a preview
+      # rather than with a broken <img>.
+      - name: Drop cached images too large to deploy
+        run: python scripts/prune_oversized_images.py data/signals.db
+
       - name: Run pipeline (fetch -> rewrite -> images -> briefs -> site)
         id: build
         # A backfill has to run from here rather than a laptop: GDELT answers
@@ -219,6 +228,17 @@ jobs:
           test -f out/sitemap.xml
           echo "Pages: $(find out -name '*.html' | wc -l)"
           echo "Images: $(find out/images -type f 2>/dev/null | wc -l)"
+          # Fail here, with the filenames, rather than at the deploy with
+          # "Pages only supports files up to 25 MiB in size" and no clue which
+          # file. The prune step above and the generator's copy guard should
+          # make this unreachable; if it fires, something wrote a big file into
+          # out/ by another route and the name is what a person needs.
+          big=$(find out -type f -size +25M 2>/dev/null || true)
+          if [ -n "$big" ]; then
+            echo "::error::files over Cloudflare Pages' 25 MiB limit:"
+            echo "$big" | while read -r f; do echo "  $(du -m "$f" | cut -f1) MiB  $f"; done
+            exit 1
+          fi
 
       # wrangler v3 in CI fails with "Project not found" if the Pages project
       # has never been created. v4 creates it automatically; the explicit

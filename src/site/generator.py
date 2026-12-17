@@ -138,6 +138,34 @@ STATIC_PAGES = {
 }
 
 
+# Hard ceiling for a single deployed file. Cloudflare Pages refuses an entire
+# upload when one file exceeds 25 MiB, with no way to raise it, so one oversized
+# image blocks every deploy of the site until somebody notices. The fetch path
+# refuses new ones (src/pipeline/images.py), but the archive is cached: an image
+# stored before that guard existed — or by a run that raced it — would keep
+# failing every subsequent deploy. Leaving it out of the build makes the archive
+# self-healing instead of self-poisoning. 20 MiB under a 25 MiB wall leaves room
+# for the count being in MiB rather than bytes.
+MAX_PUBLISH_BYTES = 20 * 1024 * 1024
+
+
+def _copy_publishable_images(src: Path, dst: Path) -> list[str]:
+    """Copy src into dst, skipping files Cloudflare Pages would reject.
+
+    Returns the names left out so the build log says which ones, rather than
+    leaving a later `wrangler pages deploy` to report the limit with no file.
+    """
+    skipped: list[str] = []
+    for path in sorted(p for p in src.rglob("*") if p.is_file()):
+        if path.stat().st_size > MAX_PUBLISH_BYTES:
+            skipped.append(path.name)
+            continue
+        target = dst / path.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+    return skipped
+
+
 def pretty_path(rel: str) -> str:
     """The public URL for a generated .html file.
 
@@ -483,7 +511,13 @@ class SiteGenerator:
         # Copy persistent original images into the published site after the wipe.
         image_src = self.settings.db_path.parent / "images"
         if image_src.exists():
-            shutil.copytree(image_src, self.out / "images", dirs_exist_ok=True)
+            skipped = _copy_publishable_images(image_src, self.out / "images")
+            if skipped:
+                print(
+                    f"[images] {len(skipped)} file(s) over {MAX_PUBLISH_BYTES // 1_048_576} MiB "
+                    f"left out of the build: {', '.join(skipped[:10])}"
+                    + (" ..." if len(skipped) > 10 else "")
+                )
         # Brand mark referenced by the homepage Organization markup. Copied from
         # the committed brand folder to the site root, so the URL in structured
         # data resolves on the deployed site and not just on the machine that
