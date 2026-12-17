@@ -10,6 +10,7 @@ branding beyond the editorial preview image they explicitly publish for sharing.
 from __future__ import annotations
 
 import hashlib
+import io
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -26,14 +27,36 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 # and it cannot be raised, so a single full-resolution publisher image behind
 # an og:image tag is enough to keep the whole site on yesterday's build — which
 # is exactly what happened on 2026-12-16 and again on 2026-12-17, with every
-# step before the deploy green. Reject well below the hard limit: an image this
-# big is a publisher mistake (a print-resolution asset in the sharing tag), not
-# a preview, and the card reads fine without it.
+# step before the deploy green.
+#
+# Oversized images are re-encoded to a card-sized JPEG rather than dropped.
+# Dropping them fixed the deploy but cost the card its picture, and at least one
+# publisher (Crunchbase) serves a 27 MiB print-resolution photo in its sharing
+# tag as a matter of course — every one of its stories would have shipped blank.
+# The preview never needs to be larger than the card it sits in.
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
+
+# A download past this is not a preview image at all (a video, an archive, a
+# mislabelled scan). Refused before it is decoded, so a hostile or broken
+# publisher cannot make the run spend memory on it.
+MAX_DOWNLOAD_BYTES = 40 * 1024 * 1024
+
+# 1600px on the long edge covers a 2x card and a 1200px-wide social preview;
+# quality 82 is visually indistinguishable at those sizes for photographic
+# content and lands a 27 MiB photo at a few hundred KB.
+PREVIEW_MAX_EDGE = 1600
+PREVIEW_QUALITY = 82
+
+try:  # optional at import time so a missing Pillow degrades to "skip", not crash
+    from PIL import Image, ImageOps
+
+    _PIL = True
+except ImportError:  # pragma: no cover - exercised by patching _PIL in tests
+    _PIL = False
 
 
 def _oversized(declared_length: str | None, body: bytes, limit: int = MAX_IMAGE_BYTES) -> bool:
-    """True when an image must not be stored.
+    """True when an image is over `limit`.
 
     Two independent checks because neither is reliable alone: Content-Length is
     what a well-behaved server declares (checked first so a huge body is at
@@ -44,6 +67,41 @@ def _oversized(declared_length: str | None, body: bytes, limit: int = MAX_IMAGE_
         if int(declared_length) > limit:
             return True
     return len(body) > limit
+
+
+def _shrink(body: bytes, limit: int = MAX_IMAGE_BYTES) -> bytes | None:
+    """Re-encode an over-limit image to a preview-sized JPEG.
+
+    Returns None when the image cannot be made to fit — unreadable bytes, an
+    unsupported container, or a re-encode that still exceeds `limit` — so the
+    caller falls back to skipping the picture. Never raises: images are
+    optional and must not fail a build.
+    """
+    if not _PIL:
+        return None
+    try:
+        with Image.open(io.BytesIO(body)) as img:
+            # Phone and print photos carry EXIF rotation; ignoring it publishes
+            # the image on its side.
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                # JPEG has no alpha channel. Flatten onto white, or every
+                # transparent logo becomes a black rectangle.
+                rgba = img.convert("RGBA")
+                flat = Image.new("RGB", rgba.size, (255, 255, 255))
+                flat.paste(rgba, mask=rgba.split()[-1])
+                img = flat
+            else:
+                img = img.convert("RGB")
+            img.thumbnail((PREVIEW_MAX_EDGE, PREVIEW_MAX_EDGE), Image.LANCZOS)
+            out = io.BytesIO()
+            # optimize + progressive shave roughly a third off the same pixels.
+            img.save(out, format="JPEG", quality=PREVIEW_QUALITY, optimize=True, progressive=True)
+            shrunk = out.getvalue()
+            return shrunk if len(shrunk) <= limit else None
+    except Exception:  # noqa: BLE001 - a broken image is a missing image
+        return None
+
 
 OG_PATTERNS = (
     re.compile(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', re.I),
@@ -74,12 +132,24 @@ def _fetch_one(event_id: str, url: str, out_dir: Path) -> tuple[str, str]:
             ctype = img.headers.get("content-type", "")
             if img.status_code != 200 or not ctype.startswith("image/") or len(img.content) < 4000:
                 return event_id, ""
-            if _oversized(img.headers.get("content-length"), img.content):
-                print(f"[images] skip oversized {len(img.content)}B: {image_url}")
+            body = img.content
+            # Too big to even decode — refuse without spending memory on it.
+            if _oversized(img.headers.get("content-length"), body, MAX_DOWNLOAD_BYTES):
+                print(f"[images] skip {len(body)}B download (not a preview): {image_url}")
                 return event_id, ""
+            if _oversized(img.headers.get("content-length"), body):
+                # Over the storage limit but plausibly a real photo: shrink it
+                # to preview size instead of dropping it. The re-encode is JPEG,
+                # so the stored name follows the bytes, not the source type.
+                shrunk = _shrink(body)
+                if not shrunk:
+                    print(f"[images] skip oversized {len(body)}B (could not shrink): {image_url}")
+                    return event_id, ""
+                print(f"[images] shrank {len(body)}B -> {len(shrunk)}B: {image_url}")
+                body, ctype = shrunk, "image/jpeg"
             ext = "jpg" if "jpeg" in ctype else "png" if "png" in ctype else "webp" if "webp" in ctype else "jpg"
             name = f"{event_id}.{ext}"
-            (out_dir / name).write_bytes(img.content)
+            (out_dir / name).write_bytes(body)
             return event_id, f"/images/{name}"
     except Exception:  # noqa: BLE001 - images are optional; never fail the build
         return event_id, ""

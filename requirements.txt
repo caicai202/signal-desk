@@ -20,3 +20,8 @@ openai>=1.30,<2.0
 
 # Google News redirect link decoding (og:image resolution)
 googlenewsdecoder>=0.2.2,<1.0
+
+# Re-encoding oversized og:images to card size (see src/pipeline/images.py:
+# Cloudflare Pages rejects any file over 25 MiB, so a 27 MiB publisher photo has
+# to be shrunk rather than published or dropped)
+Pillow>=10,<14
