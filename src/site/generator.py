@@ -184,6 +184,23 @@ STATIC_PAGES = {
 MAX_PUBLISH_BYTES = 20 * 1024 * 1024
 
 
+def _assert_search_index_matches_rendered(search_index: list[dict], rendered_event_ids: list[str]) -> None:
+    """Fail the build unless the standalone index covers each rendered event once."""
+    index_ids = [str(row.get("id", "")) for row in search_index]
+    rendered_ids = [str(event_id) for event_id in rendered_event_ids]
+    if len(index_ids) != len(set(index_ids)):
+        raise RuntimeError("search index contains duplicate event IDs")
+    if len(rendered_ids) != len(set(rendered_ids)):
+        raise RuntimeError("rendered event pages contain duplicate IDs")
+    if set(index_ids) != set(rendered_ids):
+        missing = sorted(set(rendered_ids) - set(index_ids))
+        extra = sorted(set(index_ids) - set(rendered_ids))
+        raise RuntimeError(
+            "search index/rendered event ID mismatch: "
+            f"missing from index={missing[:10]}, not rendered={extra[:10]}"
+        )
+
+
 def _copy_publishable_images(src: Path, dst: Path) -> list[str]:
     """Copy src into dst, skipping files Cloudflare Pages would reject.
 
@@ -937,6 +954,7 @@ class SiteGenerator:
                 "title": e.title,
                 "summary": e.so_what or e.summary,
                 "topic": e.topic,
+                "topic_label": e.topic_label,
                 "source": e.source_name,
                 "date": e.published.strftime("%Y-%m-%d") if e.published else "",
                 "entities": [x.name for x in entities_by_event.get(e.id, [])],
@@ -988,10 +1006,10 @@ class SiteGenerator:
             "funding": funding,
             "coverage": coverage,
             "site_jsonld": _site_jsonld(self.settings),
-            "search_json": json.dumps(search_index, ensure_ascii=False),
         })
 
         # Event pages
+        rendered_event_ids: list[str] = []
         for ev in events:
             linked = entities_by_event.get(ev.id, [])
             related: dict[str, Event] = {}
@@ -1014,6 +1032,15 @@ class SiteGenerator:
                 "deep_slug": deep_slug,
                 "jsonld": _event_jsonld(ev, self.settings),
             })
+            rendered_event_ids.append(ev.id)
+
+        # A separate root asset keeps the chronology HTML small and lets the
+        # browser cache the complete archive independently of /latest/.
+        _assert_search_index_matches_rendered(search_index, rendered_event_ids)
+        (self.out / "search-index.json").write_text(
+            json.dumps(search_index, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
 
         # Entity pages (companies / people / topics / products).
         # Only entities with a page-worthy archive get a dossier: single-event
@@ -1308,6 +1335,7 @@ class SiteGenerator:
             "/sitemap.xml\n  Content-Type: application/xml; charset=utf-8\n\n"
             "/feed.xml\n  Content-Type: application/rss+xml; charset=utf-8\n\n"
             "/atom.xml\n  Content-Type: application/atom+xml; charset=utf-8\n\n"
+            "/search-index.json\n  Content-Type: application/json; charset=utf-8\n\n"
             "/ads.txt\n  Content-Type: text/plain; charset=utf-8\n\n"
             "/favicon.svg\n  Content-Type: image/svg+xml\n",
             encoding="utf-8",

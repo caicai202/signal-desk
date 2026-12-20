@@ -19,6 +19,7 @@ These tests pin the fixes:
 """
 from __future__ import annotations
 
+import json
 import re
 import tempfile
 import unittest
@@ -30,7 +31,7 @@ from src.config import Settings
 from src.pipeline.rewrite import CATEGORY_FRAME
 from src.pipeline.taxonomy import classify
 from src.site import SiteGenerator
-from src.site.generator import _figure_ledger, _sentence_around
+from src.site.generator import (_assert_search_index_matches_rendered, _figure_ledger, _sentence_around)
 from src.storage import Brief, Database, Entity, Event, EventEntity
 
 
@@ -455,6 +456,42 @@ class TestUnchangedContracts(ProductFixture):
     def test_the_data_pages_collapse_to_one_column_on_phones(self):
         css = self.read("index.html")
         self.assertIn(".two-up{grid-template-columns:1fr!important", css)
+
+
+class TestStandaloneSearchIndex(ProductFixture):
+    def test_search_index_is_a_root_asset_covering_every_rendered_event(self):
+        path = self.out / "search-index.json"
+        self.assertTrue(path.is_file())
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        indexed = {row["id"] for row in rows}
+        rendered = {p.stem for p in (self.out / "events").glob("*.html")}
+        self.assertEqual(indexed, rendered)
+        self.assertEqual(len(rows), len(indexed))
+        required = {"id", "title", "summary", "topic", "topic_label",
+                    "source", "date", "entities"}
+        self.assertTrue(all(required <= row.keys() for row in rows))
+
+    def test_search_index_is_not_inlined_into_the_homepage(self):
+        home = self.read("index.html")
+        self.assertNotIn("searchIndex", home)
+        self.assertNotIn("search_json", home)
+
+    def test_search_index_has_an_explicit_json_content_type(self):
+        headers = (self.out / "_headers").read_text(encoding="utf-8")
+        self.assertIn("/search-index.json\\n  Content-Type: application/json; charset=utf-8", headers)
+
+
+class TestSearchIndexInvariant(unittest.TestCase):
+    def test_mismatched_index_and_rendered_ids_fail_the_build(self):
+        with self.assertRaisesRegex(RuntimeError, "ID mismatch"):
+            _assert_search_index_matches_rendered([{"id": "a"}], ["a", "b"])
+
+    def test_duplicate_index_ids_fail_the_build(self):
+        with self.assertRaisesRegex(RuntimeError, "duplicate event IDs"):
+            _assert_search_index_matches_rendered([{"id": "a"}, {"id": "a"}], ["a"])
+
+    def test_matching_ids_pass(self):
+        _assert_search_index_matches_rendered([{"id": "b"}, {"id": "a"}], ["a", "b"])
 
 
 if __name__ == "__main__":
