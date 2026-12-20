@@ -542,8 +542,7 @@ class TestArchiveExplorer(ProductFixture):
 
     def test_global_search_submits_to_latest_with_query_parameter(self):
         home = self.read("index.html")
-        self.assertIn("location.href=target", home)
-        self.assertIn("var target='/latest/?q='+encodeURIComponent", home)
+        self.assertIn("location.href='/latest/?q='+encodeURIComponent", home)
         self.assertNotIn("sessionStorage", home)
 
     def test_global_search_keeps_existing_latest_facets_when_submitted(self):
