@@ -1,18 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Trends — {{ site.name }}{% endblock %}
-{% block description %}What's being tracked most: companies, event volume by week, and source coverage. Updated daily.{% endblock %}
+{% block description %}What's being tracked most: companies, event volume by week, topics counted two ways, and source coverage. Window and denominator stated on every chart. Updated daily.{% endblock %}
 {% block content %}
 
 <div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:28px">
 <div class="kicker">Data, not headlines</div>
 <h1 style="margin-top:8px">What the archive says</h1>
-<p class="lede">A running count of what's being covered across {{ total }} events — the companies that keep appearing, the rhythm of the news cycle, and who's reporting it.</p>
+<p class="lede">A running count of what's being covered across {{ total }} events — the companies that keep appearing, the rhythm of the news cycle, which topics the stories are actually about, and who's reporting it.</p>
+<p style="font-size:11.5px;color:var(--muted);margin:10px 0 0">Built {{ built_at }}. Every figure here is counted from published dispatches at that moment; nothing is projected.</p>
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:48px">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:48px" class="two-up">
 
 <div>
-<div class="kicker" style="margin-bottom:14px">Most tracked companies · {{ month_label }}</div>
+<div class="kicker" style="margin-bottom:6px">Most tracked companies · {{ month_label }}</div>
+<p style="font-size:10.5px;color:var(--muted);margin:0 0 14px">Window: {{ month_start }} → build date. Denominator: {{ this_month }} dispatches filed in that window; a company gains one count per dispatch it is linked to.</p>
 {% set maxc = (monthly_companies|map(attribute=1)|max) or 1 %}
 {% for ent,count in monthly_companies %}
 <a href="{{ page_url('companies', ent.slug) }}" style="display:block;padding:11px 0;border-bottom:1px solid var(--line)">
@@ -25,48 +27,63 @@
 </div>
 </a>
 {% endfor %}
-{% if not monthly_companies %}<p style="color:var(--muted)">No data yet.</p>{% endif %}
+{% if not monthly_companies %}<p class="empty-state">No company has been linked to a dispatch since {{ month_start }}. Nothing is drawn rather than drawn at zero.</p>{% endif %}
 </div>
 
 <div>
-<div class="kicker" style="margin-bottom:14px">Event volume by week</div>
+<div class="kicker" style="margin-bottom:6px">Event volume by week</div>
+<p style="font-size:10.5px;color:var(--muted);margin:0 0 14px">Window: {{ week_window }}. Denominator: all {{ total }} published dispatches; labels are the first day of each window.</p>
 <div style="display:flex;align-items:end;gap:10px;height:150px;border-bottom:1px solid var(--ink);padding-bottom:0;margin-bottom:8px">
 {% set maxw = (weekly_counts|map(attribute=1)|max) or 1 %}
 {% for label,count in weekly_counts %}
 <div style="flex:1;text-align:center" title="{{ label }}: {{ count }} events">
-<div style="height:{{ (count / maxw * 120)|round|int }}px;background:var(--ink);min-height:2px;border-radius:3px 3px 0 0;opacity:{% if loop.last %}1{% else %}0.55{% endif %}"></div>
+{% if count %}<div style="height:{{ (count / maxw * 120)|round|int }}px;background:var(--ink);min-height:3px;border-radius:3px 3px 0 0;opacity:{% if loop.last %}1{% else %}0.55{% endif %}"></div>{% else %}<div style="height:0;border-top:1px dashed var(--muted)"></div>{% endif %}
 </div>
 {% endfor %}
 </div>
 <div style="display:flex;gap:10px">
 {% for label,count in weekly_counts %}
-<div style="flex:1;text-align:center;font-size:9px;color:var(--muted)">{{ label }}</div>
+<div style="flex:1;text-align:center;font-size:9px;color:var(--muted)">{{ label }}{% if not count %}<br>0{% endif %}</div>
 {% endfor %}
 </div>
 
 <div class="rule" style="margin:30px 0"></div>
-<div class="kicker" style="margin-bottom:14px">By category</div>
-{% for cat,count in categories %}
-<div style="display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid #ece9e2">
-<span style="font-size:13px;text-transform:capitalize;min-width:80px">{{ cat }}</span>
-<div style="flex:1;height:5px;background:#e8e5de;border-radius:3px;overflow:hidden">
-<div style="height:100%;width:{{ (count / (total or 1) * 100)|round|int }}%;background:#8d8880"></div>
-</div>
-<span style="font-size:11px;color:var(--muted)">{{ count }}</span>
-</div>
-{% endfor %}
-</div>
-
-</div>
-
-<div class="rule" style="margin:38px 0"></div>
-<div class="kicker" style="margin-bottom:14px">Most active sources</div>
+<div class="kicker" style="margin-bottom:6px">Most active sources</div>
+<p style="font-size:10.5px;color:var(--muted);margin:0 0 12px">Top 10 publishers by dispatches, counted across all {{ total }} events.</p>
 <div style="display:flex;flex-wrap:wrap;gap:8px">
 {% for source,count in source_counts %}
 <span class="pill" style="font-size:12px">{{ source }} <span style="color:var(--muted)">{{ count }}</span></span>
 {% endfor %}
 </div>
+{% if not source_counts %}<p class="empty-state">No dispatches yet.</p>{% endif %}
+</div>
 
-<p style="font-size:11px;color:var(--muted);margin-top:30px">Counts are based on events published in the archive. Updated {{ updated }}.</p>
+</div>
+
+<div class="rule" style="margin:38px 0"></div>
+
+<div class="kicker" style="margin-bottom:6px">Topics, counted two ways</div>
+<p style="font-size:11.5px;color:var(--muted);margin:0 0 6px;max-width:840px">Topics are assigned from the story's own title and summary, not from the feed it arrived on. The two pairs of columns answer different questions and use different denominators — they are not interchangeable.</p>
+<div class="table-scroll"><table class="data-table" style="margin-bottom:8px">
+<tr><th>Topic</th><th>Stories where this is the primary topic</th><th>Share of archive</th><th>Stories that mention it at all</th><th>Share of archive</th></tr>
+{% for row in topic_rows %}
+<tr id="topic-{{ row.slug }}">
+<td><strong>{{ row.label }}</strong>{% if row.slug == 'unknown' %} <span style="color:var(--muted);font-size:11px">(no rule matched)</span>{% endif %}</td>
+<td class="n">{{ row.primary }}</td><td class="n">{{ (row.primary_share * 100)|round(1) }}%</td>
+<td class="n">{{ row.mentioned }}</td><td class="n">{{ (row.mention_rate * 100)|round(1) }}%</td>
+</tr>
+{% endfor %}
+{% if not topic_rows %}<tr><td colspan="5">No dispatches yet.</td></tr>{% endif %}
+</table></div>
+<p style="font-size:10.5px;color:var(--muted);margin:0 0 18px;max-width:840px">Primary counts sum to {{ taxonomy_stats.events }} — one topic per story. Mention counts sum to more, because a story about chip export policy is counted under chips and under regulation. To ask “how many stories involve X”, read the mention column; never quote a share as if it were that count.</p>
+
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:10px" class="two-up">
+<div style="padding:10px 14px 10px 0"><div style="font-family:'Newsreader',serif;font-size:22px;font-weight:600">{{ (taxonomy_stats.mention_coverage * 100)|round(1) }}%</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">matched a topic rule</div></div>
+<div style="padding:10px 14px"><div style="font-family:'Newsreader',serif;font-size:22px;font-weight:600">{{ (taxonomy_stats.multi_label_share * 100)|round(1) }}%</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">of those touch 2+ topics</div></div>
+<div style="padding:10px 0 10px 14px"><div style="font-family:'Newsreader',serif;font-size:22px;font-weight:600">{{ '%.2f'|format(taxonomy_stats.mentions_per_event) }}</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">topics per story</div></div>
+</div>
+<p style="font-size:10.5px;color:var(--muted);margin:0">{{ taxonomy_stats.unclassified }} of {{ taxonomy_stats.events }} dispatches matched no rule and are counted as Unclassified — an honest unknown, not a topic. <a href="/methodology/" style="color:var(--link)">How topics are assigned →</a></p>
+
+<p style="font-size:11px;color:var(--muted);margin-top:30px">Counts are based on events published in the archive at build time. Updated {{ updated }}{% if built_at %} ({{ built_at }}){% endif %}.</p>
 
 {% endblock %}

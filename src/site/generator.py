@@ -26,7 +26,7 @@ STATIC_PAGES = {
         "lede": "Signal Desk is a searchable record of business events in the AI industry: financings, launches, executive moves, chip policy and the deals behind them.",
         "sections": [
             {"heading": "What we publish", "paragraphs": [
-                "Each dispatch is one discrete event, a link to the publisher that reported it, and a one-line editorial note explaining what is actually at stake. We do not republish articles. Headlines are collected from a fixed set of roughly forty business and technology publishers, checked against a source-quality gate, and deduplicated by story rather than by URL.",
+                "Each dispatch is one discrete event, a link to the publisher that reported it, and a one-line editorial note explaining what is actually at stake. We do not republish articles. Headlines are collected from a fixed set of thirty-odd business and technology publishers, checked against a source-quality gate, and deduplicated by story rather than by URL.",
                 "Events are grouped into dossiers by company, person and topic once there is enough coverage to justify a page. The Analysis section carries longer original write-ups on the entities with the deepest archive; those are written from the recorded events, not from wire copy.",
             ]},
             {"heading": "What we are not", "paragraphs": [
@@ -74,7 +74,7 @@ STATIC_PAGES = {
                 'The fastest route is to open an issue on our public repository: <a href="https://github.com/caicai202/signal-desk/issues">github.com/caicai202/signal-desk/issues</a>. Issues are public, so please do not include private information there.',
             ]},
             {"heading": "Corrections", "paragraphs": [
-                "If a dispatch misstates a fact, links to the wrong publisher, or attributes an event to the wrong company, include the page URL and the correction in the issue. We fix the underlying entry so the change also appears in the relevant dossier.",
+                'If a dispatch misstates a fact, links to the wrong publisher, or attributes an event to the wrong company, use the <a href="/corrections/">corrections page</a> — it opens a public issue with the page URL already filled in. We fix the underlying entry so the change also appears in the relevant dossier.',
             ]},
             {"heading": "Advertising and policy enquiries", "paragraphs": [
                 "Use the same issue tracker and mark the issue as an enquiry. We read every issue and reply within a few days.",
@@ -105,6 +105,33 @@ STATIC_PAGES = {
             ]},
         ],
     },
+    "corrections": {
+        "path": "/corrections/",
+        "title": "Corrections",
+        "kicker": "Corrections",
+        "lede": "How to report a mistake, what happens to it, and what this site can and cannot fix.",
+        "sections": [
+            {"heading": "How to report a mistake", "paragraphs": [
+                'Every dispatch, dossier and deep dive carries a <strong>Report an error</strong> link that opens a public issue on the repository with the page title and URL already filled in. If you are here without one of those pages, this is the same form: {report_link}. Issues are public — please do not put private information in one.',
+                'The link is the whole mechanism. There is no form on this site and no inbox behind it, so nothing you type is silently dropped: a correction exists once it is filed, and is answered in the same place.',
+            ]},
+            {"heading": "What we can fix", "paragraphs": [
+                "<strong>A wrong fact in a dispatch.</strong> If the publisher reported something different, the entry is amended and, where the dispatch became wrong rather than merely thin, it is withdrawn from publication.",
+                "<strong>A wrong link or publisher.</strong> A dispatch that points at the wrong article, or credits the wrong outlet, is re-pointed or removed.",
+                "<strong>A wrong entity link.</strong> A story filed to the wrong company, person or topic is re-filed, and the dossier it was polluting is rebuilt on the next run.",
+                "<strong>A bad deep dive.</strong> Analysis is machine synthesis, so it can be confidently wrong. A challenged passage is either corrected against the record or cut.",
+            ]},
+            {"heading": "What we cannot fix", "paragraphs": [
+                "We cannot correct the original publisher's article, and we do not host it — corrections there belong to them.",
+                "We cannot make a story disappear. Coverage is not for sale and removal requests are only honoured when the underlying reporting has been retracted or the entry is factually wrong about a person.",
+                "We cannot promise the correction is instant. The archive is rebuilt on a daily schedule, so a fix lands in the next build rather than the moment it is filed.",
+            ]},
+            {"heading": "What a correction does not change", "paragraphs": [
+                "A correction never changes a ranking, a headline's position, or the conclusion of an analysis page. If the argument survives the corrected fact, it stays; if it does not, the page is rebuilt against the amended record.",
+                "Corrections are not sponsored, and no sponsor sees one before it is filed.",
+            ]},
+        ],
+    },
     "methodology": {
         "path": "/methodology/",
         "title": "How this archive is built",
@@ -112,7 +139,7 @@ STATIC_PAGES = {
         "lede": "Where the events come from, what we filter out, how the analysis is written, and what we get wrong.",
         "sections": [
             {"heading": "Sources", "paragraphs": [
-                "Events are collected from a fixed list of roughly forty business and technology publishers, plus targeted searches of aggregated news feeds. The list lives in the repository and changes by pull request, not by whim. Every dispatch links to the publisher that reported it — we do not republish their articles, and a dispatch that only repeats a headline without adding anything is not published at all.",
+                "Events are collected from a fixed list of thirty-odd business and technology publishers, plus targeted searches of aggregated news feeds. The list lives in the repository and changes by pull request, not by whim. Every dispatch links to the publisher that reported it — we do not republish their articles, and a dispatch that only repeats a headline without adding anything is not published at all.",
                 "Aggregated feeds contain a long tail of rewritten press releases and content farms. A source-quality gate checks each item against a publisher allow-list and a block-list before it can enter the archive; anything whose publisher cannot be resolved is held rather than waved through.",
             ]},
             {"heading": "What gets excluded", "paragraphs": [
@@ -120,15 +147,23 @@ STATIC_PAGES = {
                 "An event is published only when the editorial line is specific to that story. Category filler — the sentence that would be equally true of any financing round — is rejected, and the entry stays in the draft queue.",
             ]},
             {"heading": "How the analysis is written", "paragraphs": [
-                "Analysis pages are drafted by a language model from the tracked events, then checked by an editor: facts are traced back to the listed dispatches, numbers recalculated, and claims that cannot be supported are cut. The model is given only our own event list, never the open web, so it cannot import a number we did not record.",
+                "Analysis pages are <strong>AI-assisted</strong>. A language model drafts them from the tracked events alone — it is given our own event list and the editorial line attached to each one, never the open web — and the draft is then put through automated gates before publication.",
+                "Those gates are mechanical, and they are checkable in a narrower sense than a fact-check. The figure gate reads each number in a draft against the text of the dispatches behind the page. A dispatch has to carry that number — same figure, same unit, so <em>$50 billion</em> and <em>$50B</em> count as one — before it can be cited at all; where several dispatches carry it, the wording of the clause the figure sits in decides which one. Every figure that can be placed is printed on the page next to the dispatch that carries it. A figure the record cannot support is printed as unlocated rather than pinned on a plausible neighbour.",
+                "What that gate is <em>not</em> is a veto, and it is not reading everything a page asserts. It reports; it does not block publication. It covers money, percentages and magnitudes — not dates, and not bare counts such as a page's own tally of tracked events. A reader who wants to check a date or a count has to open the dispatches, which is why they are linked. A headline that repeats a category sentence rather than saying anything about the specific story is refused, and the entry stays in the draft queue.",
+                "What does <em>not</em> happen is a human fact-check. Nothing on this site has been reviewed line by line by a person, and the pages do not claim otherwise. That is a real limitation, and saying it is more useful than implying a review that does not exist.",
                 "A dossier is only written once an entity carries at least five dispatches. Below that line the argument would be a guess dressed as a trend, so the page is held until the archive catches up — the company page stays live in the meantime.",
-                "We say this plainly because the alternative — passing model output off as reporting — is what makes readers distrust a site. Signal Desk does not do original reporting. Where a claim is an inference rather than a recorded fact, the text says so.",
+                "Signal Desk does not do original reporting. Facts are whatever the linked dispatches record; the argument that connects them is machine synthesis, and where a claim is an inference rather than a recorded fact the page marks it as such.",
+            ]},
+            {"heading": "Review status", "paragraphs": [
+                "Pages are labelled by what actually happened to them, and there are only two labels in use today: <strong>Auto-published</strong> (a dispatch that passed the source, topic and boilerplate gates) and <strong>AI-assisted analysis</strong> (a deep dive synthesised from the record and audited by the figure gate described above, which reports the numbers it cannot place rather than blocking the page).",
+                "Editorially reviewed is not a label this site uses, because there is no human review step to back it. If that changes, the label will appear only on pages whose review is recorded, not site-wide.",
             ]},
             {"heading": "Numbers on the data pages", "paragraphs": [
                 "The data pages count events in this archive, not events in the world. A quiet month can mean a quiet month or a month when a feed was unreachable; financing totals are parsed from headline text and are a floor, not a census. Every row links to the dispatches behind it so a reader can check the arithmetic before citing it.",
+                "The counts are render-time counts, not the database's row count. A published row that fails today's source and topic gates is kept in the database — so the judgement can be revisited — but is not rendered, which is why the archive page and the table here carry the same total while the table behind them holds a few more rows.",
             ]},
             {"heading": "Corrections", "paragraphs": [
-                'Mistakes are fixed in the underlying record, which then reappears corrected in the dossier and the data pages. Send them through the <a href="/contact/">contact page</a>; corrections are noted in the entry rather than silently overwritten.',
+                'Mistakes are fixed in the underlying record, which then reappears corrected in the dossier and the data pages. The reporting route and the rules behind it are on the <a href="/corrections/">corrections page</a>; corrections are noted in the entry rather than silently overwritten.',
             ]},
             {"heading": "Independence and funding", "paragraphs": [
                 "The site is supported by display advertising and, where a page says so, by a named sponsor. Sponsors do not see coverage before publication, cannot commission an analysis, and are never described as endorsing a conclusion. Advertising is labelled, and no payment changes a ranking, a headline or a verdict.",
@@ -147,6 +182,23 @@ STATIC_PAGES = {
 # self-healing instead of self-poisoning. 20 MiB under a 25 MiB wall leaves room
 # for the count being in MiB rather than bytes.
 MAX_PUBLISH_BYTES = 20 * 1024 * 1024
+
+
+def _assert_search_index_matches_rendered(search_index: list[dict], rendered_event_ids: list[str]) -> None:
+    """Fail the build unless the standalone index covers each rendered event once."""
+    index_ids = [str(row.get("id", "")) for row in search_index]
+    rendered_ids = [str(event_id) for event_id in rendered_event_ids]
+    if len(index_ids) != len(set(index_ids)):
+        raise RuntimeError("search index contains duplicate event IDs")
+    if len(rendered_ids) != len(set(rendered_ids)):
+        raise RuntimeError("rendered event pages contain duplicate IDs")
+    if set(index_ids) != set(rendered_ids):
+        missing = sorted(set(rendered_ids) - set(index_ids))
+        extra = sorted(set(index_ids) - set(rendered_ids))
+        raise RuntimeError(
+            "search index/rendered event ID mismatch: "
+            f"missing from index={missing[:10]}, not rendered={extra[:10]}"
+        )
 
 
 def _copy_publishable_images(src: Path, dst: Path) -> list[str]:
@@ -204,11 +256,31 @@ KIND_DIRS = {
     "product": "products",
 }
 
+# The two things called "topics" are not the same thing, so they get different
+# words. This map names the dossier directories: a topic dossier is a page that
+# accumulates the dispatches filed under one entity (GPU, Israel, Beijing). The
+# content classification printed on events and counted on /trending/ and /data/
+# keeps the plain word "Topics". Renaming here changes the page title and the
+# cross-directory links as well, which is the point: one concept, one name.
 KIND_LABELS = {
     "companies": "Companies",
     "people": "People",
-    "topics": "Topics",
+    "topics": "Topic dossiers",
     "products": "Products",
+}
+
+
+# Directory pages are otherwise identical, so the sentence that explains a
+# directory lives here rather than in the template. Only topics carries one:
+# it is the directory a reader is most likely to confuse with the content
+# classification.
+LISTING_LEDE = {
+    "topics": (
+        "Each dossier collects the dispatches filed under one topic — GPU, "
+        "Israel, Beijing. These are entities, not the content topics counted on "
+        "the home page and in Trends: a story carries one content topic, but it "
+        "can sit in several dossiers."
+    ),
 }
 
 
@@ -581,6 +653,20 @@ class SiteGenerator:
         for e in events:
             e.title = clean_title(e.title or "", e.source_name or "")
 
+        # Content-level topics, recomputed at build time.
+        # `Event.category` is inherited from the source config, so it answers
+        # "which feed did this arrive on", never "what is this story about" — in
+        # a 412-event snapshot 201 rows were about chips while only 4 carried
+        # the chips feed tag. The taxonomy is deterministic and pure, so the
+        # site can apply the same definition the run report uses without a
+        # database migration and without touching the pipeline.
+        from ..pipeline.taxonomy import LABELS as TOPIC_LABELS, classify as classify_topic
+        for e in events:
+            primary, matches = classify_topic(e.title or "", e.summary or "")
+            e.topic = primary
+            e.topic_label = TOPIC_LABELS.get(primary, primary)
+            e.topics = matches
+
         # Legacy junk entities (ordinary words, outlet names, places) still
         # exist as rows in older databases. Drop them once here so every
         # downstream view — trending, dossiers, tags, listings, sitemap — is
@@ -659,7 +745,52 @@ class SiteGenerator:
              if e.kind == "company" and len(events_by_entity.get(e.id, [])) >= 2],
             key=lambda x: x[1], reverse=True,
         )[:8]
-        category_counts = Counter(e.category for e in events)
+        # Two different questions, two different denominators, and the pages
+        # have to say which one they are answering:
+        #   primary_counts  — one topic per event, sums to the archive size;
+        #   mention_counts  — every topic an event touches, so one story about
+        #                     chips export policy counts once under chips and
+        #                     once under regulation. This sum exceeds the
+        #                     archive size by design.
+        primary_counts = Counter(e.topic for e in events)
+        mention_counts: Counter = Counter()
+        multi_label_items = 0
+        for e in events:
+            if len(e.topics) > 1:
+                multi_label_items += 1
+            for slug in e.topics:
+                mention_counts[slug] += 1
+        total_events = len(events) or 1
+        topic_rows = [
+            {
+                "slug": slug,
+                "label": TOPIC_LABELS.get(slug, slug),
+                "primary": count,
+                "primary_share": count / total_events,
+                "mentioned": mention_counts.get(slug, 0),
+                "mention_rate": mention_counts.get(slug, 0) / total_events,
+            }
+            for slug, count in primary_counts.most_common()
+        ]
+        mention_rows = [
+            {
+                "slug": slug,
+                "label": TOPIC_LABELS.get(slug, slug),
+                "mentioned": count,
+                "mention_rate": count / total_events,
+                "primary": primary_counts.get(slug, 0),
+            }
+            for slug, count in mention_counts.most_common()
+        ]
+        matched_items = sum(1 for e in events if e.topics)
+        taxonomy_stats = {
+            "events": len(events),
+            "topics": len(primary_counts),
+            "mention_coverage": (matched_items / total_events) if events else 0.0,
+            "multi_label_share": (multi_label_items / matched_items) if matched_items else 0.0,
+            "mentions_per_event": (sum(mention_counts.values()) / total_events) if events else 0.0,
+            "unclassified": primary_counts.get("unknown", 0),
+        }
         this_week = sum(
             1 for e in events
             if e.published and (
@@ -683,7 +814,7 @@ class SiteGenerator:
                 (e.published.replace(tzinfo=None) if e.published and e.published.tzinfo
                  else e.published for e in evs if e.published)
             )
-            cat_counter = Counter(e.category for e in evs)
+            cat_counter = Counter(e.topic_label for e in evs)
             monthly_counter = Counter(d.strftime("%Y-%m") for d in dates)
             # co-occurrence: entities sharing the same events
             co_counter: Counter = Counter()
@@ -746,8 +877,10 @@ class SiteGenerator:
         def lead_reason(ev: Event) -> str:
             linked = entities_by_event.get(ev.id, [])
             names = [e.name for e in linked if e.kind == "company"]
-            if ev.category == "venture" and "$" in ev.title:
+            if ev.topic == "funding" and "$" in ev.title:
                 return "Largest financing event in today's feed"
+            if ev.topic == "ma":
+                return "A corporate move with money and counterparties in the headline"
             if names:
                 return f"Most-covered company in today's feed: {names[0]}"
             return "Highest editorial signal across today's sources"
@@ -820,10 +953,15 @@ class SiteGenerator:
                 "id": e.id,
                 "title": e.title,
                 "summary": e.so_what or e.summary,
-                "category": e.category,
+                "topic": e.topic,
+                "topic_label": e.topic_label,
                 "source": e.source_name,
                 "date": e.published.strftime("%Y-%m-%d") if e.published else "",
                 "entities": [x.name for x in entities_by_event.get(e.id, [])],
+                "companies": [
+                    {"slug": x.slug, "name": x.name}
+                    for x in entities_by_event.get(e.id, []) if x.kind == "company"
+                ],
             }
             for e in events
         ]
@@ -836,6 +974,10 @@ class SiteGenerator:
             "nav": self.settings.navigation or self.settings.site.get("navigation", []),
             "default_title": _default_title(self.settings),
             "updated": now.strftime("%B %d, %Y"),
+            "report_url": lambda path, title=None: correction_url(
+                self.settings.site_url, path, title
+            ),
+            "built_at": now.strftime("%Y-%m-%d %H:%M UTC"),
         }
 
         # Homepage — an edited front page, not a firehose. Three layers on
@@ -862,15 +1004,16 @@ class SiteGenerator:
             "total": len(events),
             "trending": trending,
             "topics": topic_links[:8],
-            "categories": category_counts.most_common(),
+            "topic_rows": topic_rows,
+            "taxonomy_stats": taxonomy_stats,
             "this_week": this_week,
             "funding": funding,
             "coverage": coverage,
             "site_jsonld": _site_jsonld(self.settings),
-            "search_json": json.dumps(search_index, ensure_ascii=False),
         })
 
         # Event pages
+        rendered_event_ids: list[str] = []
         for ev in events:
             linked = entities_by_event.get(ev.id, [])
             related: dict[str, Event] = {}
@@ -888,11 +1031,21 @@ class SiteGenerator:
                 **base_ctx,
                 "event": ev,
                 "entities": [x for x in linked if has_page(x.id)],
+                "search_companies": [x for x in linked if x.kind == "company"],
                 "related": list(related.values())[:6],
                 "noindex": ev.id in noindex_ids,
                 "deep_slug": deep_slug,
                 "jsonld": _event_jsonld(ev, self.settings),
             })
+            rendered_event_ids.append(ev.id)
+
+        # A separate root asset keeps the chronology HTML small and lets the
+        # browser cache the complete archive independently of /latest/.
+        _assert_search_index_matches_rendered(search_index, rendered_event_ids)
+        (self.out / "search-index.json").write_text(
+            json.dumps(search_index, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
 
         # Entity pages (companies / people / topics / products).
         # Only entities with a page-worthy archive get a dossier: single-event
@@ -932,12 +1085,24 @@ class SiteGenerator:
                 key=lambda e: e.published or datetime.min,
                 reverse=True,
             )
+            figure_rows, unlocated, cited_ids = _figure_ledger(brief.body, owned)
+            # Cite what the page actually uses: the dispatches whose text carries
+            # the figures, newest first. Events the argument draws on but that
+            # back no number are offered as "more from this record" rather than
+            # padding the citation list with things the text never mentions.
+            cited_events = [ev for ev in owned if ev.id in cited_ids]
+            if not cited_events:
+                cited_events = owned[:8]
+            rest_events = [ev for ev in owned if ev.id not in cited_ids][:8]
             self._write(f"briefs/{ent.slug}.html", "brief.html", {
                 **base_ctx,
                 "brief": brief,
                 "entity": ent,
                 "blocks": blocks,
-                "sources": owned[:8],
+                "sources": cited_events[:12],
+                "figure_rows": figure_rows,
+                "unlocated_figures": unlocated,
+                "more_sources": rest_events,
                 "others": [x for x in brief_links if x["slug"] != ent.slug][:8],
                 "jsonld": _brief_jsonld(brief, ent, self.settings),
             })
@@ -987,6 +1152,7 @@ class SiteGenerator:
             self._write(f"{folder}/index.html", "listing.html", {
                 **base_ctx,
                 "title": KIND_LABELS[folder],
+                "lede": LISTING_LEDE.get(folder, ""),
                 "entities": [e for e in entities if e.kind == kind and has_page(e.id)],
                 "directories": [d for d in directory_links if d["path"] != f"/{folder}/"],
             })
@@ -998,10 +1164,17 @@ class SiteGenerator:
             "monthly_companies": monthly_companies,
             "weekly_counts": weekly_counts,
             "source_counts": source_counts,
-            "categories": category_counts.most_common(),
+            "topic_rows": topic_rows,
+            "mention_rows": mention_rows,
+            "taxonomy_stats": taxonomy_stats,
             "total": len(events),
             "this_month": len(month_events),
             "month_label": month_start.strftime("%B %Y"),
+            "month_start": month_start.strftime("%Y-%m-%d"),
+            "week_window": (
+                "each bar is a rolling seven-day window ending on the build date, "
+                "not a calendar week; the right-hand bar is the last seven days"
+            ),
         })
 
         # Data pages — the numbers a headline feed cannot give a reader.
@@ -1012,6 +1185,8 @@ class SiteGenerator:
             "coverage": coverage,
             "total": len(events),
             "source_counts": source_counts,
+            "topic_rows": topic_rows,
+            "taxonomy_stats": taxonomy_stats,
             "data_note": data_note,
         })
         self._write("data/funding/index.html", "data_funding.html", {
@@ -1039,7 +1214,11 @@ class SiteGenerator:
 
         # Static transparency pages
         for slug, page in STATIC_PAGES.items():
-            self._write(f"{slug}/index.html", "page.html", {**base_ctx, "page": page})
+            self._write(
+                f"{slug}/index.html",
+                "page.html",
+                {**base_ctx, "page": _static_page_view(page, self.settings.site_url)},
+            )
 
         # Syndication, icon, and a real 404. Cloudflare Pages serves a root
         # 404.html for unmatched paths; without it every typo returned the
@@ -1116,7 +1295,10 @@ class SiteGenerator:
         ]
         for _, ent in brief_entities:
             lines.append(f"- [{ent.name}]({base}{page_url('briefs', ent.slug)})")
-        for heading, kind in (("Companies", "company"), ("People", "person"), ("Topics", "topic")):
+        # Headings name the dossier directories, so the third one follows
+        # KIND_LABELS rather than the plain word "Topics" used for the content
+        # classification.
+        for heading, kind in (("Companies", "company"), ("People", "person"), ("Topic dossiers", "topic")):
             rows = [
                 f"- [{e.name}]({base}{entity_path(e)})"
                 + (f": {e.description.strip()}" if (e.description or "").strip() else "")
@@ -1158,6 +1340,7 @@ class SiteGenerator:
             "/sitemap.xml\n  Content-Type: application/xml; charset=utf-8\n\n"
             "/feed.xml\n  Content-Type: application/rss+xml; charset=utf-8\n\n"
             "/atom.xml\n  Content-Type: application/atom+xml; charset=utf-8\n\n"
+            "/search-index.json\n  Content-Type: application/json; charset=utf-8\n\n"
             "/ads.txt\n  Content-Type: text/plain; charset=utf-8\n\n"
             "/favicon.svg\n  Content-Type: image/svg+xml\n",
             encoding="utf-8",
@@ -1178,7 +1361,43 @@ class SiteGenerator:
         # (extensionless) URL, not the filename we write to disk.
         request_path = pretty_path(rel)
         ctx = {**ctx, "request_path": ctx.get("request_path", request_path)}
+        # The correction issue is titled with the page's own headline, so a
+        # triager reads "Correction: Nvidia's China business… — /briefs/nvidia"
+        # instead of an opaque id. Derived here rather than passed by six
+        # templates that would each get it slightly different.
+        ctx.setdefault("request_title", _page_title_of(ctx))
         path.write_text(self.templates.get_template(template).render(**ctx), encoding="utf-8")
+
+
+def _static_page_view(page: dict, site_url: str) -> dict:
+    """Fill the one link a static page cannot bake in: the prefilled issue form.
+
+    The corrections page is where a reader lands when a page has no report link
+    at hand, so its own entry must arrive with a titled, labelled issue open —
+    an empty editor is exactly the dead end this page exists to avoid.
+    """
+    if "{report_link}" not in str(page):
+        return page
+    link = correction_link_html(site_url)
+    sections = [
+        {**section, "paragraphs": [p.replace("{report_link}", link) for p in section["paragraphs"]]}
+        for section in page["sections"]
+    ]
+    return {**page, "sections": sections}
+
+
+def _page_title_of(ctx: dict) -> str | None:
+    """The headline a correction report should quote, if this page has one."""
+    for key in ("event", "brief", "entity", "featured"):
+        obj = ctx.get(key)
+        for attr in ("title", "name"):
+            value = getattr(obj, attr, None) if not isinstance(obj, dict) else obj.get(attr)
+            if value:
+                return str(value)
+    page = ctx.get("page")
+    if isinstance(page, dict) and page.get("title"):
+        return str(page["title"])
+    return None
 
 
 def _coverage_count(featured, entities_by_event, events_by_entity) -> int:
@@ -1285,7 +1504,10 @@ def _event_jsonld(ev: Event, settings: Settings) -> str:
         "headline": ev.title,
         "datePublished": ev.published.isoformat() if ev.published else "",
         "description": ev.so_what or ev.summary,
-        "articleSection": ev.category,
+        # A section is what the story is about, not which feed it arrived on:
+        # the visible kicker already says the topic, and structured data that
+        # disagreed with the page was the last place the source tag survived.
+        "articleSection": getattr(ev, "topic_label", None) or ev.category,
         "publisher": {"@type": "Organization", "name": settings.site.get("name", "")},
         "mainEntityOfPage": f"{settings.site_url.rstrip('/')}{page_url('events', ev.id)}",
     }
@@ -1315,6 +1537,248 @@ def _dataset_jsonld(name: str, description: str, settings: Settings, rel: str) -
         "temporalCoverage": datetime.utcnow().strftime("%Y-%m"),
     }
     return json.dumps(data, ensure_ascii=False)
+
+
+_LEDGER_STOPWORDS = {
+    "the", "and", "that", "this", "with", "from", "have", "has", "had", "was",
+    "were", "are", "been", "being", "for", "but", "not", "its", "his", "her",
+    "after", "before", "which", "what", "when", "while", "would", "could",
+    "should", "into", "than", "then", "they", "their", "there", "these",
+    "those", "such", "about", "over", "only", "also", "more", "most", "still",
+    "even", "same", "both", "other", "because", "between", "under", "against",
+    "through", "first", "second", "third", "says", "said", "now", "new", "last",
+    "next", "per", "year", "years", "month", "months", "week", "day", "days",
+    "billion", "million", "trillion", "percent", "report", "reported", "story",
+}
+
+
+def _sentence_around(text: str, start: int, end: int) -> str:
+    """The clause a figure sits in — the scope a provenance claim must respect.
+
+    `while` / `whereas` break it too: one sentence can carry two companies'
+    numbers ("Samsung's $14.5B bid … while SpaceX won approval for 1 million
+    satellites"), and attributing the second number to the first company is the
+    same error as attributing it to the wrong dispatch.
+    """
+    breaks = (". ", ".\n", "\n", "? ", "! ", "; ", ": ", " while ", " whereas ")
+    left = 0
+    for mark in breaks:
+        i = text.rfind(mark, 0, start)
+        if i != -1:
+            left = max(left, i + len(mark))
+    right = len(text)
+    for mark in breaks:
+        i = text.find(mark, end)
+        if i != -1:
+            right = min(right, i)
+    return text[left:right]
+
+
+def _context_tokens(sentence: str) -> list[str]:
+    """Distinctive words in a sentence, used to tell which dispatch it came from."""
+    tokens = re.findall(r"[A-Za-z][A-Za-z0-9&'\-]{2,}", sentence)
+    out: list[str] = []
+    seen: set[str] = set()
+    for tok in tokens:
+        low = tok.lower().strip("'-&")
+        if len(low) < 4 or low in _LEDGER_STOPWORDS or low in seen:
+            continue
+        seen.add(low)
+        out.append(low)
+    return out
+
+
+_MAGNITUDE_FORMS = {
+    "trillion": "trillion|tn|t",
+    "tn": "trillion|tn|t",
+    "t": "trillion|tn|t",
+    "billion": "billion|bn|b",
+    "bn": "billion|bn|b",
+    "b": "billion|bn|b",
+    "million": "million|mn|m",
+    "mn": "million|mn|m",
+    "m": "million|mn|m",
+    "k": "thousand|k",
+}
+
+
+def _figure_needle(raw: str) -> re.Pattern | None:
+    """A pattern that matches the same figure written any of the usual ways.
+
+    "$50 billion" and "$50B" are the same number and the same source; so are
+    "48 percent" and "48%". Anything narrower than this rejects real support,
+    and anything looser ("$17" matching "$170") invents it.
+    """
+    low = raw.lower()
+    num = re.search(r"\d[\d,]*(?:\.\d+)?", low)
+    if not num:
+        return None
+    value = re.escape(num.group(0))
+    tail = r"(?![\d.,])"
+    if "%" in low or "percent" in low:
+        return re.compile(rf"{value}\s*(?:%|percent)", re.I)
+    unit_word = next((w for w in _MAGNITUDE_FORMS if re.search(rf"\b{w}\b", low)), None)
+    forms = _MAGNITUDE_FORMS[unit_word] if unit_word else r"(?:billion|million|trillion)"
+    if "$" in low:
+        if unit_word:
+            return re.compile(rf"\$\s?{value}\s?(?:{forms}){tail}", re.I)
+        return re.compile(rf"\$\s?{value}{tail}", re.I)
+    return re.compile(rf"{value}\s?(?:{forms}){tail}", re.I)
+
+
+def _figure_ledger(body: str, events: list) -> tuple[list[dict], list[str], set[str]]:
+    """Trace every figure in a deep dive back to the dispatch that carries it.
+
+    The deep dive is written from the whole record, but the page used to list
+    only the eight newest dispatches and then claim every figure came from one
+    of them. In a 412-event snapshot that claim was false for 45 of 120 figures.
+
+    Two tests decide a link, in this order, and the order is the whole point:
+
+    1. **The dispatch has to carry the figure.** Same number, same unit, any of
+       the usual spellings ($50 billion / $50B / 48 percent / 48%). Only those
+       dispatches are candidates at all.
+    2. **Then the wording decides which one.** Candidates are scored by the
+       distinctive words of the clause the figure sits in, weighted so a word
+       in 148 dispatches counts for almost nothing and a word in two counts for
+       a lot.
+
+    Both halves exist because each alone produced a false citation. Digit-only
+    matching pinned Nvidia's "50% of China chip sales" on a story about Enron's
+    S&P 500 seat. Wording-only matching with a discount (the previous version)
+    still did: a Fortune piece about mega-caps outscored the dispatch that
+    actually printed "$3 trillion", and a $4 trillion figure with no holder
+    anywhere in the record was reported as traced. No holder now means
+    unlocated — the page says so — rather than a dispatch that happens to share
+    the subject.
+
+    Returns the ledger, the figures nothing in the record supports, and the set
+    of events actually cited. `events` should be newest-first: ties go to the
+    most recent report.
+    """
+    from ..pipeline.briefs import FIGURE_RE
+
+    texts = [
+        f"{ev.title or ''} {ev.editor_note or ev.so_what or ''}" for ev in events
+    ]
+    lowered = [t.lower() for t in texts]
+    rows: list[dict] = []
+    unlocated: list[str] = []
+    cited: set[str] = set()
+
+    # One entry per distinct surface form, with every clause it appears in. A
+    # figure can be argued twice ("agents on $20 subscriptions" and "the Dots
+    # agent … on $20-a-month accounts"), and the first mention is not always the
+    # one with words specific enough to place it — so the clauses are pooled.
+    occurrences: dict[str, dict] = {}
+    for match in FIGURE_RE.finditer(body or ""):
+        raw = match.group(0).strip().strip(".,;:)")
+        needle = _figure_needle(raw)
+        if needle is None:
+            continue
+        entry = occurrences.setdefault(raw.lower(), {"raw": raw, "needle": needle, "clauses": []})
+        entry["clauses"].append(_sentence_around(body, match.start(), match.end()))
+
+    for entry in occurrences.values():
+        raw, needle = entry["raw"], entry["needle"]
+        holders = [i for i, text in enumerate(texts) if needle.search(text)]
+        if not holders:
+            unlocated.append(raw)
+            continue
+        if len(holders) == 1:
+            # Exactly one dispatch in the whole record prints this number. That
+            # is the strongest placement available; wording is only needed to
+            # choose among competing holders.
+            best_i, best_score = holders[0], None
+        else:
+            tokens = []
+            for clause in entry["clauses"]:
+                tokens.extend(_context_tokens(clause))
+            token_holders = [
+                [i for i, text in enumerate(lowered) if tok in text] for tok in tokens
+            ]
+            best_i, best_score = -1, 0.0
+            for i in holders:
+                score = 0.0
+                for in_this in token_holders:
+                    if i in in_this:
+                        # 1/df: "nvidia" in 148 dispatches adds ~0.01, a name in
+                        # two dispatches adds 0.5, a word in one adds 1.0.
+                        score += 1.0 / len(in_this)
+                if score > best_score + 1e-9:
+                    best_i, best_score = i, score
+            if best_i < 0 or best_score < 0.5:
+                unlocated.append(raw)
+                continue
+        rows.append({"figure": raw, "event": events[best_i]})
+        cited.add(events[best_i].id)
+    return rows, unlocated, cited
+
+
+CORRECTION_LABEL = "correction"
+
+
+def correction_url(
+    site_url: str,
+    path: str,
+    page_title: str | None = None,
+    issue_label: str = CORRECTION_LABEL,
+) -> str:
+    """A prefilled public issue — the only correction channel the site has.
+
+    A form with no backend behind it would be worse than no form: it collects a
+    reader's effort and silently discards it. This opens the tracker with the
+    page URL already in the body, so reporting a mistake is one click and the
+    report has somewhere to land.
+
+    The issue carries the page's own title as well as its path: a tracker full
+    of "Correction: /events/0036f12a16a40866" is unreadable by the person who
+    has to triage it, and a bare path also fails GitHub's own search. The label
+    puts reports in one queue instead of the general inbox.
+    """
+    from urllib.parse import quote
+
+    head = (page_title or "").strip()
+    if len(head) > 90:
+        head = head[:89].rstrip() + "…"
+    title = f"Correction: {head} — {path}" if head else f"Correction: {path}"
+    body = (
+        f"Page: {site_url.rstrip('/')}{path}\n"
+        f"Path: {path}\n\n"
+        "What is wrong:\n\n"
+        "Which part of the record is affected (figure / date / company / link):\n\n"
+        "What the linked source says instead:\n"
+    )
+    query = f"title={quote(title)}&body={quote(body)}"
+    if issue_label:
+        query += f"&labels={quote(issue_label)}"
+    return f"https://github.com/caicai202/signal-desk/issues/new?{query}"
+
+
+def correction_link_html(site_url: str) -> str:
+    """The generic entry on /corrections/, prefilled like every page-level one.
+
+    This string is injected into a paragraph rendered with `|safe`, so it skips
+    the autoescaping that the per-page links get from Jinja. The query string's
+    `&` separators therefore have to be escaped here, once: leaving them raw is
+    tolerated by browsers but is not valid HTML, and encoding the whole URL
+    would turn the separators into `%26` and break the form.
+    """
+    from urllib.parse import quote
+
+    title = quote("Correction or source question")
+    body = quote(
+        f"Site: {site_url.rstrip('/')}\n\n"
+        "Page URL (if this is about a specific dispatch, dossier or deep dive):\n\n"
+        "What is wrong:\n\n"
+        "What the linked source says instead:\n"
+    )
+    params = f"title={title}&body={body}&labels={quote(CORRECTION_LABEL)}"
+    href = (
+        "https://github.com/caicai202/signal-desk/issues/new?"
+        + params.replace("&", "&amp;")
+    )
+    return f'<a href="{href}" rel="nofollow">{href}</a>'
 
 
 def _parse_brief_body(body: str) -> list[dict]:
@@ -1413,7 +1877,7 @@ def _write_feeds(out_dir: Path, site_url: str, events: list, site: dict) -> None
             f"<link>{escape(link)}</link>",
             f'<guid isPermaLink="true">{escape(link)}</guid>',
             f"<pubDate>{rfc822(e.published)}</pubDate>",
-            f"<category>{escape(e.category or '')}</category>",
+            f"<category>{escape(getattr(e, 'topic_label', None) or e.category or '')}</category>",
             f'<source url={quoteattr(e.url or root)}>{escape(e.source_name or "")}</source>',
             f"<description>{cdata(html)}</description>",
             "</item>",

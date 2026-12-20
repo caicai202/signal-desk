@@ -15,12 +15,17 @@
 <div style="font-family:'Newsreader',serif;font-size:34px;font-weight:600;line-height:1.1;margin:6px 0 4px">${{ (funding.total_usd / 1000)|round(1) }}B</div>
 <p style="font-size:12px;color:var(--muted);margin:0 0 10px">across {{ funding.total_rounds }} priced rounds with a figure in the headline</p>
 {% set fmax = funding.max_total or 1 %}
+{% if funding.total_rounds %}
 <div class="spark" style="height:70px">
 {% for m in funding.series %}
-<div class="{% if loop.last %}last{% endif %}" style="height:{{ ((m.total / fmax * 64)|round|int) if m.total else 2 }}px" title="{{ m.label }}: ${{ m.total|round|int }}M"></div>
+{% if m.count and m.total %}<div class="{% if loop.last %}last{% endif %}" style="height:{{ ((m.total / fmax * 64)|round|int) }}px" title="{{ m.label }}: ${{ m.total|round|int }}M"></div>{% elif m.count %}<div class="{% if loop.last %}last{% endif %}" style="height:3px" title="{{ m.label }}: {{ m.count }} rounds with no figure in the headline"></div>{% else %}<div style="height:0" title="{{ m.label }}: no priced round recorded"></div>{% endif %}
 {% endfor %}
 </div>
 <div class="spark-x">{% for m in funding.series %}<div>{{ m.label }}</div>{% endfor %}</div>
+<p style="font-size:10.5px;color:var(--muted);margin:6px 0 0">Window: the last {{ funding.series|length }} months through the build date.</p>
+{% else %}
+<p class="empty-state">No priced financing round yet — the chart is withheld rather than drawn at zero.</p>
+{% endif %}
 <p style="font-size:11px;color:var(--link);font-weight:600;margin:10px 0 0">Monthly table and largest rounds →</p>
 </a>
 
@@ -28,25 +33,44 @@
 <div class="kicker">Coverage velocity</div>
 <div style="font-family:'Newsreader',serif;font-size:34px;font-weight:600;line-height:1.1;margin:6px 0 4px">{{ coverage.total_companies }}</div>
 <p style="font-size:12px;color:var(--muted);margin:0 0 10px">companies with a track record, ranked by dispatches in the last 30 days</p>
-<table class="data-table">
+<div class="table-scroll"><table class="data-table">
 {% for r in coverage.rising[:4] %}
 <tr><td><strong>{{ r.entity.name }}</strong></td><td class="n">{{ r.previous }} → {{ r.recent }}</td></tr>
 {% endfor %}
-</table>
+</table></div>
 <p style="font-size:11px;color:var(--link);font-weight:600;margin:10px 0 0">Full ranking and movers →</p>
 </a>
 </div>
 
 <div class="rule" style="margin:36px 0"></div>
 <div class="kicker" style="margin-bottom:10px">Where the dispatches come from</div>
-<table class="data-table">
+<div class="table-scroll"><table class="data-table">
 <tr><th>Publisher</th><th style="text-align:right">Events</th></tr>
 {% for source,count in source_counts %}
 <tr><td>{{ source }}</td><td class="n">{{ count }}</td></tr>
 {% endfor %}
-</table>
+</table></div>
 
 {% if data_note %}<p style="font-size:11px;color:var(--muted);margin-top:22px">{{ data_note }}</p>{% endif %}
+
+<div class="rule" style="margin:34px 0 22px"></div>
+<div class="kicker-plain" style="margin-bottom:6px">What the archive is about</div>
+<p style="font-size:11.5px;color:var(--muted);margin:0 0 8px;max-width:760px">Topics are assigned from each story's own title and summary, not from the feed it arrived on. Two columns, two denominators: a story has one primary topic, and may mention several.</p>
+<div class="table-scroll">
+<table class="data-table">
+<tr><th>Topic</th><th>Primary</th><th>Share</th><th>Mentioned</th><th>Mention rate</th></tr>
+{% for row in topic_rows %}
+<tr id="topic-{{ row.slug }}">
+<td><a href="/trending/#topic-{{ row.slug }}"><strong>{{ row.label }}</strong></a>{% if row.slug == 'unknown' %} <span style="color:var(--muted);font-size:11px">(no rule matched)</span>{% endif %}</td>
+<td class="n">{{ row.primary }}</td><td class="n">{{ (row.primary_share * 100)|round(1) }}%</td>
+<td class="n">{{ row.mentioned }}</td><td class="n">{{ (row.mention_rate * 100)|round(1) }}%</td>
+</tr>
+{% endfor %}
+{% if not topic_rows %}<tr><td colspan="5">No dispatches yet.</td></tr>{% endif %}
+</table>
+</div>
+<p style="font-size:10.5px;color:var(--muted);margin:8px 0 0;max-width:760px">Primary counts sum to {{ taxonomy_stats.events }}. {{ taxonomy_stats.unclassified }} dispatches matched no rule and are counted as Unclassified rather than forced into a bucket. <a href="/trending/" style="color:var(--link)">The same table with the trend charts →</a></p>
+
 <p style="font-size:11px;color:var(--muted)">See also <a href="/trending/" style="color:var(--link)">Trends</a>, <a href="/briefs/" style="color:var(--link)">Analysis</a>, and <a href="/methodology/" style="color:var(--link)">how these numbers are produced</a>.</p>
 
 {% endblock %}

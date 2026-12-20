@@ -46,7 +46,7 @@ navigation:
   - {label: Latest, path: /latest/}
   - {label: Data, path: /data/}
   - {label: Companies, path: /companies/}
-  - {label: Topics, path: /topics/}
+  - {label: Topic dossiers, path: /topics/}
 
 # AdSense. After approval, set publisher_id to your real ca-pub-… ID and
 # enabled: true — Auto ads then load site-wide from the head script.

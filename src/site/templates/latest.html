@@ -1,27 +1,290 @@
 {% extends "base.html" %}
 {% block title %}Latest AI industry dispatches — {{ site.name }}{% endblock %}
-{% block description %}Every event in the Signal Desk archive, newest first: financings, launches, executive moves, chip policy and the deals behind them, each dated and linked to the publisher that reported it.{% endblock %}
+{% block description %}Search and filter every published event in the Signal Desk archive by keyword, content topic, company and date.{% endblock %}
 {% block og_title %}Latest AI industry dispatches — {{ site.name }}{% endblock %}
 {% block content %}
-
+<style>
+.archive-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:22px 0 14px}
+.archive-field{min-width:0}
+.archive-field label{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 5px}
+.archive-field input,.archive-field select{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:3px;background:#fff;color:var(--ink);padding:9px 8px;font:inherit;font-size:12px}
+.archive-field input:focus,.archive-field select:focus{outline:2px solid var(--link);outline-offset:1px}
+.archive-status{font-size:11.5px;color:var(--muted);margin:10px 0 16px}
+.archive-notice{font-size:11.5px;color:var(--ink2);background:var(--soft);padding:9px 11px;margin:10px 0}
+.archive-result{padding:15px 0;border-bottom:1px solid var(--line2)}
+.archive-result h3{margin:3px 0 5px}
+.archive-result h3 a{color:var(--ink)}
+.archive-result .archive-summary{font-size:13px;line-height:1.6;color:var(--ink2);margin:0}
+.archive-empty,.archive-error{padding:22px 0;border-top:1px solid var(--line);margin-top:12px}
+.archive-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.archive-actions button{border:1px solid var(--line);background:#fff;border-radius:3px;padding:8px 11px;font:inherit;font-size:11.5px;cursor:pointer;color:var(--ink2)}
+.archive-actions button:hover{border-color:var(--muted)}
+.archive-error{color:var(--ink2)}
+.archive-error strong{color:var(--ink)}
+@media(max-width:760px){.archive-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.archive-field:first-child{grid-column:1/-1}}
+@media(max-width:420px){.archive-controls{grid-template-columns:1fr 1fr;gap:8px}.archive-field input,.archive-field select{padding:9px 6px;font-size:11.5px}}
+@media(prefers-reduced-motion:reduce){.archive-controls *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
 <div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:8px">
-<div class="kicker">Full chronology</div>
-<h1 style="margin-top:8px">Every dispatch, newest first</h1>
-<p class="lede">{{ total }} events in the archive, listed in the order they were filed. The homepage carries an edited selection; this page is the record — nothing drops out of it. For the argument on top of the record, start at <a href="/briefs/" style="color:var(--link)">the deep dives</a>.</p>
-<div class="statline" style="font-size:11.5px;color:var(--muted);margin-top:10px"><b>{{ this_week }}</b> filed in the last seven days &nbsp;·&nbsp; <a href="/feed.xml" style="color:var(--link);font-weight:600">RSS →</a></div>
+  <div class="kicker">Archive explorer</div>
+  <h1 style="margin-top:8px">Find a dispatch</h1>
+  <p class="lede">Search the full published archive by headline, summary, company or content topic. Combine filters and share the URL to return to the same view.</p>
+  <div class="statline" style="font-size:11.5px;color:var(--muted);margin-top:10px">The index loads separately from this page; filters count published event pages, not database rows.</div>
 </div>
 
-<div id="archive">
-{% for ev in events %}
-<article class="story">
-<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
-<h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
-{% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
-{% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
-</article>
-{% else %}
-<p style="color:var(--muted);padding:18px 0">No dispatches have been published yet.</p>
-{% endfor %}
-</div>
+<section id="archiveExplorer" data-index-url="/search-index.json" aria-busy="true">
+  <div class="archive-controls">
+    <div class="archive-field"><label for="archiveTopic">Content topic</label><select id="archiveTopic"><option value="">All topics</option></select></div>
+    <div class="archive-field"><label for="archiveCompany">Company</label><select id="archiveCompany"><option value="">All companies</option></select></div>
+    <div class="archive-field"><label for="archiveFrom">From</label><input id="archiveFrom" type="date"></div>
+    <div class="archive-field"><label for="archiveTo">To</label><input id="archiveTo" type="date"></div>
+    <div class="archive-field"><label for="archiveSort">Sort</label><select id="archiveSort"><option value="recent">Newest first</option><option value="relevance">Relevance</option></select></div>
+  </div>
+  <p id="archiveNotice" class="archive-notice" role="status" hidden></p>
+  <p id="archiveStatus" class="archive-status" role="status" aria-live="polite">Loading the archive index…</p>
+  <div id="archiveResults"></div>
+  <section id="archiveEmpty" class="archive-empty" hidden>
+    <h2>No dispatches match these filters.</h2>
+    <p class="lede">Try a broader date range or remove one of the filters.</p>
+    <div class="archive-actions"><button type="button" id="archiveClear">Clear filters</button><button type="button" id="archiveAll">View all dispatches</button></div>
+  </section>
+  <section id="archiveError" class="archive-error" hidden>
+    <h2>The archive index could not be loaded.</h2>
+    <p>The full-archive search is unavailable right now. This page does not silently fall back to filtering only the events visible in its HTML.</p>
+    <div class="archive-actions"><button type="button" id="archiveRetry">Try again</button></div>
+  </section>
+</section>
+<noscript>
+  <div class="archive-nojs">
+    <p>JavaScript is required for interactive search. The full published event list is available here:</p>
+    {% for ev in events %}
+    <article class="archive-result"><div class="byline">{{ ev.source_name }} · {{ ev.published|date }}</div><h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3></article>
+    {% else %}
+    <p>No dispatches have been published yet.</p>
+    {% endfor %}
+  </div>
+</noscript>
+{% endblock %}
 
+{% block scripts %}
+<script>
+(function(){
+  var root=document.getElementById('archiveExplorer');
+  if(!root)return;
+  var input=document.getElementById('siteSearch');
+  var topicSelect=document.getElementById('archiveTopic');
+  var companySelect=document.getElementById('archiveCompany');
+  var fromInput=document.getElementById('archiveFrom');
+  var toInput=document.getElementById('archiveTo');
+  var sortSelect=document.getElementById('archiveSort');
+  var status=document.getElementById('archiveStatus');
+  var notice=document.getElementById('archiveNotice');
+  var results=document.getElementById('archiveResults');
+  var empty=document.getElementById('archiveEmpty');
+  var error=document.getElementById('archiveError');
+  var rows=[];
+  var state={q:'',topic:'',company:'',from:'',to:'',sort:'recent'};
+  var initial=new URLSearchParams(location.search);
+  state.q=initial.get('q')||'';
+  state.topic=initial.get('topic')||'';
+  state.company=initial.get('company')||'';
+  state.from=initial.get('from')||'';
+  state.to=initial.get('to')||'';
+  state.sort=initial.get('sort')||'recent';
+  if(input)input.value=state.q;
+
+  function validDate(value){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+    var date=new Date(value+'T00:00:00Z');
+    return !isNaN(date.getTime())&&date.toISOString().slice(0,10)===value;
+  }
+  function setNotice(messages){
+    notice.textContent=messages.join(' ');
+    notice.hidden=!messages.length;
+  }
+  function syncUrl(){
+    var params=new URLSearchParams();
+    if(state.q)params.set('q',state.q);
+    if(state.topic)params.set('topic',state.topic);
+    if(state.company)params.set('company',state.company);
+    if(state.from)params.set('from',state.from);
+    if(state.to)params.set('to',state.to);
+    if(state.sort!=='recent')params.set('sort',state.sort);
+    var query=params.toString();
+    history.replaceState(null,'',location.pathname+(query?'?'+query:'')+location.hash);
+  }
+  // Every index row carries a topic key (unclassified rows are written as
+  // "unknown" with the label "Unclassified"), and loadIndex rejects rows that
+  // do not. So this is a plain read, not a silent default: a missing topic
+  // means the payload is broken and the page says so.
+  function topicOf(row){return row.topic;}
+  function companiesOf(row){return Array.isArray(row.companies)?row.companies:[];}
+  function textOf(row){
+    return [row.title,row.summary,row.topic_label]
+      .concat(row.entities||[]).concat(companiesOf(row).map(function(c){return c.name;}))
+      .join(' ').toLowerCase();
+  }
+  function matches(row,omit){
+    if(omit!=='q'&&state.q){
+      var haystack=textOf(row);
+      var terms=state.q.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      if(!terms.every(function(term){return haystack.indexOf(term)>-1;}))return false;
+    }
+    if(omit!=='topic'&&state.topic&&topicOf(row)!==state.topic)return false;
+    if(omit!=='company'&&state.company&&!companiesOf(row).some(function(c){return c.slug===state.company;}))return false;
+    if(omit!=='from'&&state.from&&(!row.date||row.date<state.from))return false;
+    if(omit!=='to'&&state.to&&(!row.date||row.date>state.to))return false;
+    return true;
+  }
+  function relevance(row){
+    var q=state.q.toLowerCase().trim();
+    if(!q)return 0;
+    var title=(row.title||'').toLowerCase();
+    var summary=(row.summary||'').toLowerCase();
+    var companies=companiesOf(row).map(function(c){return c.name.toLowerCase();}).join(' ');
+    var entities=(row.entities||[]).join(' ').toLowerCase();
+    var terms=q.split(/\s+/).filter(Boolean);
+    return terms.reduce(function(total,term){
+      return total+(title.indexOf(term)>-1?10:0)+(summary.indexOf(term)>-1?5:0)
+        +(companies.indexOf(term)>-1?4:0)+(entities.indexOf(term)>-1?2:0)
+        +((row.topic_label||'').toLowerCase().indexOf(term)>-1?1:0);
+    },0);
+  }
+  function setOptions(select,firstLabel,items,counts,selected,totalCount){
+    select.textContent='';
+    select.add(new Option(firstLabel+' ('+totalCount+')',''));
+    items.forEach(function(item){
+      var option=new Option(item.label+' ('+(counts[item.value]||0)+')',item.value);
+      select.add(option);
+    });
+    select.value=selected;
+  }
+  function updateFacets(){
+    var topicCounts={},companyCounts={},topicLabels={},companyLabels={};
+    rows.forEach(function(row){
+      var topic=topicOf(row);
+      topicLabels[topic]=row.topic_label||'Unclassified';
+      companiesOf(row).forEach(function(company){
+        if(company.slug)companyLabels[company.slug]=company.name||company.slug;
+      });
+      if(matches(row,'topic'))topicCounts[topic]=(topicCounts[topic]||0)+1;
+      if(matches(row,'company'))companiesOf(row).forEach(function(company){
+        if(company.slug)companyCounts[company.slug]=(companyCounts[company.slug]||0)+1;
+      });
+    });
+    var topics=Object.keys(topicLabels).map(function(value){return {value:value,label:topicLabels[value]};})
+      .sort(function(a,b){return a.label.localeCompare(b.label);});
+    var companies=Object.keys(companyLabels).map(function(value){return {value:value,label:companyLabels[value]};})
+      .sort(function(a,b){return a.label.localeCompare(b.label);});
+    var topicTotal=rows.filter(function(row){return matches(row,'topic');}).length;
+    var companyTotal=rows.filter(function(row){return matches(row,'company');}).length;
+    setOptions(topicSelect,'All topics',topics,topicCounts,state.topic,topicTotal);
+    setOptions(companySelect,'All companies',companies,companyCounts,state.company,companyTotal);
+  }
+  function render(){
+    updateFacets();
+    var filterStarted=performance.now();
+    var found=rows.filter(function(row){return matches(row,'');});
+    found.sort(function(a,b){
+      if(state.sort==='relevance'&&state.q){
+        var score=relevance(b)-relevance(a);
+        if(score)return score;
+      }
+      return String(b.date||'').localeCompare(String(a.date||''))||String(a.id).localeCompare(String(b.id));
+    });
+    var filterAndSortMs=performance.now()-filterStarted;
+    results.textContent='';
+    found.forEach(function(row){
+      var article=document.createElement('article');
+      article.className='archive-result';
+      var meta=document.createElement('div');
+      meta.className='byline';
+      meta.textContent=[row.source,row.date,row.topic_label||'Unclassified'].filter(Boolean).join(' · ');
+      var heading=document.createElement('h3');
+      var link=document.createElement('a');
+      link.href='/events/'+encodeURIComponent(row.id);
+      link.textContent=row.title||'Untitled dispatch';
+      heading.appendChild(link);
+      article.appendChild(meta);
+      article.appendChild(heading);
+      if(row.summary){
+        var summary=document.createElement('p');
+        summary.className='archive-summary';
+        summary.textContent=row.summary;
+        article.appendChild(summary);
+      }
+      results.appendChild(article);
+    });
+    status.textContent='Showing '+found.length+' of '+rows.length+' indexed events · Filter + sort '+filterAndSortMs.toFixed(2)+' ms';
+    status.dataset.filterAndSortMs=filterAndSortMs.toFixed(2);
+    empty.hidden=found.length!==0;
+    error.hidden=true;
+    root.setAttribute('aria-busy','false');
+  }
+  function validateState(){
+    var messages=[];
+    var topics=new Set(rows.map(topicOf));
+    var companies=new Set();
+    rows.forEach(function(row){companiesOf(row).forEach(function(c){if(c.slug)companies.add(c.slug);});});
+    if(state.topic&&!topics.has(state.topic)){state.topic='';messages.push('An unknown topic filter was cleared.');}
+    if(state.company&&!companies.has(state.company)){state.company='';messages.push('An unknown company filter was cleared.');}
+    if(state.sort!=='recent'&&state.sort!=='relevance'){state.sort='recent';messages.push('An unknown sort order was reset.');}
+    if(state.from&&!validDate(state.from)){state.from='';messages.push('An invalid start date was cleared.');}
+    if(state.to&&!validDate(state.to)){state.to='';messages.push('An invalid end date was cleared.');}
+    if(state.from&&state.to&&state.from>state.to){state.from='';state.to='';messages.push('The reversed date range was cleared.');}
+    setNotice(messages);
+    topicSelect.value=state.topic;
+    companySelect.value=state.company;
+    fromInput.value=state.from;
+    toInput.value=state.to;
+    sortSelect.value=state.sort;
+    if(input)input.value=state.q;
+    syncUrl();
+  }
+  function clearFilters(){
+    state={q:'',topic:'',company:'',from:'',to:'',sort:'recent'};
+    if(input)input.value='';
+    topicSelect.value='';
+    companySelect.value='';
+    fromInput.value='';
+    toInput.value='';
+    sortSelect.value='recent';
+    setNotice([]);
+    syncUrl();
+    render();
+  }
+  function loadIndex(){
+    root.setAttribute('aria-busy','true');
+    status.textContent='Loading the archive index…';
+    error.hidden=true;
+    empty.hidden=true;
+    fetch(root.getAttribute('data-index-url'),{headers:{Accept:'application/json'}})
+      .then(function(response){if(!response.ok)throw new Error('HTTP '+response.status);return response.json();})
+      .then(function(data){
+        if(!Array.isArray(data))throw new Error('Invalid index format');
+        if(!data.every(function(row){return row&&row.id&&row.topic;}))throw new Error('Index rows are missing required fields');
+        rows=data;
+        validateState();
+        render();
+      })
+      .catch(function(){
+        root.setAttribute('aria-busy','false');
+        status.textContent='Search is unavailable because the archive index failed to load.';
+        results.textContent='';
+        empty.hidden=true;
+        error.hidden=false;
+      });
+  }
+  topicSelect.addEventListener('change',function(){state.topic=topicSelect.value;syncUrl();render();});
+  companySelect.addEventListener('change',function(){state.company=companySelect.value;syncUrl();render();});
+  fromInput.addEventListener('change',function(){state.from=fromInput.value;validateState();render();});
+  toInput.addEventListener('change',function(){state.to=toInput.value;validateState();render();});
+  sortSelect.addEventListener('change',function(){state.sort=sortSelect.value;syncUrl();render();});
+  if(input)input.addEventListener('input',function(){state.q=input.value.trim();syncUrl();if(rows.length)render();});
+  document.getElementById('archiveClear').addEventListener('click',clearFilters);
+  document.getElementById('archiveAll').addEventListener('click',clearFilters);
+  document.getElementById('archiveRetry').addEventListener('click',loadIndex);
+  loadIndex();
+})();
+</script>
 {% endblock %}

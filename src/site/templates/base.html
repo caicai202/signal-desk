@@ -201,6 +201,13 @@ h3{font-size:18px;line-height:1.32;margin:0 0 5px}
 .nl .fine{font-size:10px;color:var(--muted);flex-basis:100%;margin:0}
 .sponsor{border:1px solid var(--line);padding:10px 12px;font-size:11.5px;color:var(--muted);margin:22px 0}
 .sponsor a{color:var(--ink2);font-weight:600}
+/* evidence layer + corrections */
+.legend{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:0 0 22px;font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.legend b{color:var(--ink2)}
+.report-line{border-top:1px solid var(--line2);margin:22px 0 0;padding-top:10px;font-size:11.5px;color:var(--muted)}
+.report-line a{color:var(--link);font-weight:600}
+.empty-state{border:1px dashed var(--line);border-radius:3px;padding:14px 16px;font-size:12px;color:var(--muted);margin:10px 0 0}
+
 footer{border-top:1px solid var(--ink);padding:24px 0;color:var(--muted);font-size:11.5px;margin-top:32px}
 footer a{color:var(--ink2)}
 
@@ -210,6 +217,14 @@ footer a{color:var(--ink2)}
   .searchbox{min-width:120px}
   .home-grid{grid-template-columns:minmax(0,1fr);gap:0}
   .home-grid aside{display:none}
+  /* inline grid templates on the data pages would otherwise keep two columns
+     squeezed at phone width, which is how the charts ended up unreadable */
+  .two-up{grid-template-columns:1fr!important;gap:26px!important}
+  .two-up>*{min-width:0}
+  /* a five-column count table cannot shrink to 390px; let the table scroll
+     inside its own box instead of pushing the whole page sideways */
+  .table-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+  .table-scroll .data-table{min-width:520px}
   .analysis-trio{grid-template-columns:1fr}
   .analysis-trio article{border-right:0;border-bottom:1px solid var(--line2);padding-right:0}
 }
@@ -243,20 +258,17 @@ footer a{color:var(--ink2)}
 <div class="searchbox"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="siteSearch" type="search" placeholder="Search archive" aria-label="Search"></div>
 </div></header>
 <main><div class="wrap">{% block content %}{% endblock %}</div></main>
-<footer><div class="wrap">{{ site.name }} — {{ site.tagline }} · <a href="/about/">About</a> · <a href="/methodology/">Methodology</a> · <a href="/data/">Data</a> · <a href="/advertise/">Advertise</a> · <a href="/privacy/">Privacy</a> · <a href="/contact/">Contact</a> · <a href="/feed.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a> · Independent research, updated daily.</div></footer>
+<footer><div class="wrap">{{ site.name }} — {{ site.tagline }} · <a href="/about/">About</a> · <a href="/methodology/">Methodology</a> · <a href="/data/">Data</a> · <a href="/advertise/">Advertise</a> · <a href="/privacy/">Privacy</a> · <a href="/corrections/">Corrections</a> · <a href="/contact/">Contact</a> · <a href="/feed.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a> · Independent research, updated daily.</div></footer>
 <script>
 (function(){
   var input=document.getElementById('siteSearch');
   if(input){input.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&input.value.trim()){
       e.preventDefault();
-      if(location.pathname==='/'){
+      if(location.pathname==='/latest/'){
         input.dispatchEvent(new Event('input'));
-        var f=document.getElementById('feed');
-        if(f)f.scrollIntoView({behavior:'smooth',block:'start'});
       }else{
-        sessionStorage.setItem('sd_query',input.value.trim());
-        location.href='/';
+        location.href='/latest/?q='+encodeURIComponent(input.value.trim());
       }
     }
   });}
