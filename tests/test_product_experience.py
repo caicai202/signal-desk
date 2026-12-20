@@ -478,7 +478,7 @@ class TestStandaloneSearchIndex(ProductFixture):
 
     def test_search_index_has_an_explicit_json_content_type(self):
         headers = (self.out / "_headers").read_text(encoding="utf-8")
-        self.assertIn("/search-index.json\\n  Content-Type: application/json; charset=utf-8", headers)
+        self.assertIn("/search-index.json\n  Content-Type: application/json; charset=utf-8", headers)
 
 
 class TestSearchIndexInvariant(unittest.TestCase):
