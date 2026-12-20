@@ -546,6 +546,11 @@ class TestArchiveExplorer(ProductFixture):
         self.assertIn("var target='/latest/?q='+encodeURIComponent", home)
         self.assertNotIn("sessionStorage", home)
 
+    def test_global_search_keeps_existing_latest_facets_when_submitted(self):
+        latest = self.read("latest/index.html")
+        self.assertIn("location.pathname==='/latest/'", latest)
+        self.assertIn("input.dispatchEvent(new Event('input'))", latest)
+
 
 if __name__ == "__main__":
     unittest.main()

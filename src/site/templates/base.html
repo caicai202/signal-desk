@@ -265,8 +265,11 @@ footer a{color:var(--ink2)}
   if(input){input.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&input.value.trim()){
       e.preventDefault();
-      var target='/latest/?q='+encodeURIComponent(input.value.trim());
-      location.href=target;
+      if(location.pathname==='/latest/'){
+        input.dispatchEvent(new Event('input'));
+      }else{
+        location.href='/latest/?q='+encodeURIComponent(input.value.trim());
+      }
     }
   });}
 })();

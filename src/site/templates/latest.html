@@ -54,6 +54,16 @@
     <div class="archive-actions"><button type="button" id="archiveRetry">Try again</button></div>
   </section>
 </section>
+<noscript>
+  <div class="archive-nojs">
+    <p>JavaScript is required for interactive search. The full published event list is available here:</p>
+    {% for ev in events %}
+    <article class="archive-result"><div class="byline">{{ ev.source_name }} · {{ ev.published|date }}</div><h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3></article>
+    {% else %}
+    <p>No dispatches have been published yet.</p>
+    {% endfor %}
+  </div>
+</noscript>
 {% endblock %}
 
 {% block scripts %}
@@ -129,9 +139,12 @@
     var summary=(row.summary||'').toLowerCase();
     var companies=companiesOf(row).map(function(c){return c.name.toLowerCase();}).join(' ');
     var entities=(row.entities||[]).join(' ').toLowerCase();
-    return (title.indexOf(q)>-1?10:0)+(summary.indexOf(q)>-1?5:0)
-      +(companies.indexOf(q)>-1?4:0)+(entities.indexOf(q)>-1?2:0)
-      +((row.topic_label||'').toLowerCase().indexOf(q)>-1?1:0);
+    var terms=q.split(/\s+/).filter(Boolean);
+    return terms.reduce(function(total,term){
+      return total+(title.indexOf(term)>-1?10:0)+(summary.indexOf(term)>-1?5:0)
+        +(companies.indexOf(term)>-1?4:0)+(entities.indexOf(term)>-1?2:0)
+        +((row.topic_label||'').toLowerCase().indexOf(term)>-1?1:0);
+    },0);
   }
   function setOptions(select,firstLabel,items,counts,selected){
     select.textContent='';
