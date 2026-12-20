@@ -5,13 +5,19 @@
 {% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
 {% block content %}
 <div class="brief">
-<div class="kicker">Deep dive &nbsp;·&nbsp; {{ entity.name }}</div>
+<div class="kicker">Deep dive &nbsp;·&nbsp; {{ entity.name }} &nbsp;·&nbsp; AI-assisted analysis</div>
 <h1 class="brief-title">{{ brief.title }}</h1>
 <div class="brief-meta">
-<span><strong style="color:var(--ink2)">By Signal Desk</strong></span>
-<span>Based on {{ brief.event_count }} tracked events</span>
-<span>Updated {{ brief.generated_at.strftime('%B %d, %Y') }}</span>
+<span><strong style="color:var(--ink2)">Signal Desk Research</strong></span>
+<span>AI-assisted, synthesised from {{ brief.event_count }} tracked events</span>
+<span>Generated {{ brief.generated_at.strftime('%B %d, %Y') }}</span>
 <a href="{{ entity_path(entity) }}" style="color:var(--link)">View full record →</a>
+</div>
+
+<div class="legend">
+<span><b>Facts</b> — the linked dispatches, each dated and pointing at the publisher that reported it.</span>
+<span><b>Analysis</b> — the argument built from those dispatches, written by a language model over our own record.</span>
+<span><b>Implications</b> — where the analysis expects this to go, marked under “What to watch”.</span>
 </div>
 
 <div class="brief-body">
@@ -22,13 +28,56 @@
 {% endfor %}
 </div>
 
+{% if figure_rows or unlocated_figures %}
+<div class="rule"></div>
+<div class="kicker-plain" style="margin-bottom:6px">Numbers in this analysis, and where they come from</div>
+<p style="font-size:12px;color:var(--muted);margin:0 0 10px">
+{% if figure_rows and unlocated_figures %}
+{{ figure_rows|length }} of {{ figure_rows|length + unlocated_figures|length }} figures trace to a dispatch listed below; {{ unlocated_figures|length }} could not be located in the record and are listed at the end of this block.
+{% elif figure_rows %}
+All {{ figure_rows|length }} figures in this analysis trace to a dispatch listed below — same number, same source text.
+{% else %}
+No figure in this analysis could be traced to the record. The dispatches behind the page are listed below.
+{% endif %}
+</p>
+{% if figure_rows %}
+<div class="table-scroll"><table class="data-table">
+<tr><th>Figure</th><th>Dispatch</th><th>Reported by</th><th style="text-align:right">Date</th></tr>
+{% for row in figure_rows %}
+<tr>
+<td style="white-space:nowrap"><strong>{{ row.figure }}</strong></td>
+<td><a href="{{ page_url('events', row.event.id) }}">{{ row.event.title|truncate(78) }}</a></td>
+<td>{{ row.event.source_name or 'Unattributed' }}{% if row.event.url %} · <a href="{{ row.event.url }}" rel="nofollow noopener" target="_blank">original</a>{% endif %}</td>
+<td class="n">{{ row.event.published|date }}</td>
+</tr>
+{% endfor %}
+</table></div>
+{% endif %}
+{% if unlocated_figures %}
+<p style="font-size:12px;color:var(--muted);margin:10px 0 0">Not located in the record: {% for f in unlocated_figures %}<span class="pill">{{ f }}</span>{% endfor %} — listed here as unverified rather than attributed to a dispatch that does not carry them.</p>
+{% endif %}
+</div>
+{% endif %}
+
 {% if sources %}
-<div style="border-top:1px solid var(--rule, #e5e5e5);margin-top:30px;padding-top:14px">
-<div class="kicker-plain" style="margin-bottom:8px">Sources</div>
-<p style="font-size:12px;color:var(--muted);margin-bottom:10px">Every figure above is drawn from one of these dispatches. The latest {{ sources|length }} of {{ brief.event_count }} tracked events are listed; the rest are on the <a href="{{ entity_path(entity) }}" style="color:var(--link)">full record</a>.</p>
+<div id="sources" style="border-top:2px solid var(--ink);margin-top:30px;padding-top:14px">
+<div class="kicker-plain" style="margin-bottom:8px">Sources cited above</div>
+<p style="font-size:12px;color:var(--muted);margin-bottom:10px">These are the dispatches the analysis cites — {{ sources|length }} of {{ brief.event_count }} tracked events. Every figure above links to one of them; the rest of the record is on the <a href="{{ entity_path(entity) }}" style="color:var(--link)">full record</a>.</p>
 <ul style="font-size:12.5px;line-height:1.65;color:var(--ink2);margin:0 0 0 18px;padding:0">
 {% for s in sources %}
 <li><a href="{{ s.url }}" rel="noopener" target="_blank" style="color:var(--link)">{{ s.source_name or 'Source' }}</a>{% if s.published %} · {{ s.published.strftime('%b %d, %Y') }}{% endif %} — {{ s.title|truncate(110) }}</li>
+{% endfor %}
+</ul>
+</div>
+{% endif %}
+
+{% if more_sources %}
+<div style="border-top:1px solid var(--line);margin-top:22px;padding-top:12px">
+<div class="kicker-plain" style="margin-bottom:8px">More from this record</div>
+<p style="font-size:12px;color:var(--muted);margin-bottom:8px">Dispatches behind the argument that carry no figure of their own.</p>
+<ul style="font-size:12.5px;line-height:1.65;color:var(--ink2);margin:0 0 0 18px;padding:0">
+{% for s in more_sources %}
+<li><a href="{{ page_url('events', s.id) }}" style="color:var(--link)">{{ s.title|truncate(100) }}</a> · {{ s.source_name or 'Source' }}{% if s.published %} · {{ s.published.strftime('%b %d, %Y') }}{% endif %}</li>
 {% endfor %}
 </ul>
 </div>
@@ -46,8 +95,10 @@
 
 {% include "_newsletter.html" %}
 
-<div style="border-top:1px solid var(--ink);margin-top:34px;padding-top:14px;font-size:11.5px;color:var(--muted)">
-This analysis is generated from events tracked in our archive and reviewed by Signal Desk. It is original synthesis, not a repost of any single source. <a href="/methodology/" style="color:var(--link)">How this is built →</a>
+{% include "_report.html" %}
+
+<div style="border-top:1px solid var(--ink);margin-top:24px;padding-top:14px;font-size:11.5px;color:var(--muted)">
+This analysis is <strong>AI-assisted</strong>: a language model wrote it from the events tracked in our archive{% if unlocated_figures %}, and the figures it could not trace to a dispatch are marked above{% else %}, and every figure above is listed with the dispatch it came from{% endif %}. Nobody reviewed this page line by line before publication, and this site does not claim that anyone did. <a href="/methodology/" style="color:var(--link)">How this is built →</a>
 </div>
 
 <div class="brief-index">

@@ -13,9 +13,9 @@
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block content %}
 <div class="article">
-<div class="kicker-plain">{{ event.category }} &nbsp;·&nbsp; {{ event.published|date }}</div>
+<div class="kicker-plain">{{ event.topic_label }} &nbsp;·&nbsp; {{ event.published|date }}</div>
 <h1 class="article-title">{{ event.title }}</h1>
-<div class="byline" style="padding-bottom:14px;border-bottom:1px solid var(--ink);font-size:12px"><strong>By Signal Desk</strong> &nbsp;·&nbsp; {{ event.source_name }} &nbsp;·&nbsp; {{ event.published|date }}</div>
+<div class="byline" style="padding-bottom:14px;border-bottom:1px solid var(--ink);font-size:12px"><strong>Signal Desk</strong> &nbsp;·&nbsp; AI-assisted summary &nbsp;·&nbsp; {{ event.source_name }} &nbsp;·&nbsp; {{ event.published|date }}</div>
 
 {% if event.image_path %}<img class="article-image" src="{{ event.image_path }}" alt="">{% endif %}
 
@@ -49,8 +49,10 @@
 {% if entities %}
 <div class="rule"></div>
 <div class="kicker-plain" style="margin-bottom:8px">Filed under</div>
-<div>{% for e in entities %}<a class="pill" href="{{ entity_path(e) }}">{{ e.name }}</a>{% endfor %}</div>
+<div><a class="pill" href="/trending/#topic-{{ event.topic }}">{{ event.topic_label }}</a>{% for e in entities %}<a class="pill" href="{{ entity_path(e) }}">{{ e.name }}</a>{% endfor %}</div>
 {% endif %}
+
+{% include "_report.html" %}
 
 {% if related %}
 <div class="rule"></div>

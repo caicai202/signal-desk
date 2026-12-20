@@ -15,7 +15,7 @@
 <div><div class="big">{{ stats.count }}</div><div class="lbl">Tracked events</div></div>
 <div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.first|date if stats.first else '—' }}</div><div class="lbl">First recorded</div></div>
 <div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.last|date if stats.last else '—' }}</div><div class="lbl">Latest activity</div></div>
-<div><div class="big">{{ stats.categories|length }}</div><div class="lbl">Categories</div></div>
+<div><div class="big">{{ stats.categories|length }}</div><div class="lbl">Topics</div></div>
 </div>
 
 <div class="home-grid">
@@ -41,7 +41,7 @@
 <article class="story story-with-image">
 {% if ev.image_path %}<a href="{{ page_url('events', ev.id) }}" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
 <div class="story-main">
-<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
+<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.topic_label }}</div>
 <h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
 {% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
@@ -57,8 +57,9 @@
 <div class="side-block" style="border-top:2px solid var(--ink);margin-top:0">
 <div class="kicker-plain" style="margin-bottom:6px">Coverage mix</div>
 {% for cat,count in stats.categories %}
-<div class="side-link"><span style="text-transform:capitalize">{{ cat }}</span><span class="num">{{ count }}</span></div>
+<div class="side-link"><span>{{ cat }}</span><span class="num">{{ count }}</span></div>
 {% endfor %}
+<p style="font-size:10.5px;color:var(--muted);margin:8px 0 0">One topic per dispatch, assigned from the story itself. The counts sum to the {{ stats.count }} dispatches above.</p>
 </div>
 {% endif %}
 
@@ -72,6 +73,8 @@
 {% endif %}
 
 {% set placement = 'sidebar' %}{% include "_ad.html" %}
+
+{% include "_report.html" %}
 </div>
 </aside>
 </div>

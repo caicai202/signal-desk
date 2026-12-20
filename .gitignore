@@ -48,3 +48,7 @@ brand/logo.png
 
 # production snapshot pulled for link-graph audits
 _prod/
+
+# Evidence images referenced from PRs live under docs/, not the scratch folder above
+!docs/screenshots/
+!docs/screenshots/**

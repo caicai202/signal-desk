@@ -77,12 +77,12 @@
 <h2 style="margin:0">Latest developments</h2>
 <span class="kicker-plain">edited from {{ total }} in the archive</span>
 </div>
-<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px">
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
 <button class="filter-btn" data-cat="all" style="background:var(--ink);color:#fff;border-color:var(--ink)">All</button>
-{% for cat,count in categories %}
-<button class="filter-btn" data-cat="{{ cat }}">{{ cat }}</button>
+{% for row in topic_rows %}<button class="filter-btn" data-cat="{{ row.slug }}">{{ row.label }} <span style="color:var(--muted)">{{ row.primary }}</span></button>
 {% endfor %}
 </div>
+<p style="font-size:10.5px;color:var(--muted);margin:0 0 16px">Topics are assigned from the story itself, not from the feed it arrived on. Counts are events, so they sum to the {{ total }} in the archive.</p>
 
 <div class="home-grid" id="feedWrap">
 <div id="feed">
@@ -94,10 +94,10 @@
 {% for ev in events %}
 {% if not featured or ev.id != featured.id %}
 {% set shown.value = shown.value + 1 %}
-<article class="story story-with-image" data-cat="{{ ev.category }}" data-text="{{ (ev.title ~ ' ' ~ (ev.editor_note or ev.so_what or '') ~ ' ' ~ ev.source_name)|lower }}">
+<article class="story story-with-image" data-cat="{{ ev.topic }}" data-text="{{ (ev.title ~ ' ' ~ (ev.editor_note or ev.so_what or '') ~ ' ' ~ ev.source_name)|lower }}">
 {% if ev.image_path %}<a href="{{ page_url('events', ev.id) }}" class="story-thumb"><img src="{{ ev.image_path }}" alt="" loading="lazy"></a>{% endif %}
 <div class="story-main">
-<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
+<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; <a href="/trending/#topic-{{ ev.topic }}">{{ ev.topic_label }}</a></div>
 <h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
 {% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
@@ -153,16 +153,28 @@
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;border-top:2px solid var(--ink);padding-top:14px;margin-bottom:30px">
 <div>
 <div class="kicker" style="margin-bottom:6px">Financing, by month</div>
+{# A zero month is drawn as a zero month: a 2px stub reads as "a little money
+   moved", which is a different and false statement. #}
 {% set fmax = funding.max_total or 1 %}
+{% if funding.total_rounds %}
 <div class="spark" style="height:86px">
 {% for m in funding.series %}
-<div class="{% if loop.last %}last{% endif %}" style="height:{{ ((m.total / fmax * 78)|round|int) if m.total else 2 }}px" title="{{ m.label }}: ${{ m.total|round|int }}M across {{ m.count }} rounds"></div>
+{% if m.count and m.total %}
+<div class="{% if loop.last %}last{% endif %}" style="height:{{ ((m.total / fmax * 78)|round|int) }}px" title="{{ m.label }}: ${{ m.total|round|int }}M across {{ m.count }} rounds"></div>
+{% elif m.count %}
+<div class="{% if loop.last %}last{% endif %}" style="height:3px" title="{{ m.label }}: {{ m.count }} rounds with no figure in the headline"></div>
+{% else %}
+<div style="height:0" title="{{ m.label }}: no priced round recorded"></div>
+{% endif %}
 {% endfor %}
 </div>
 <div class="spark-x">
 {% for m in funding.series %}<div>{{ m.label }}</div>{% endfor %}
 </div>
-<p style="font-size:11.5px;color:var(--muted);margin:8px 0 0"><b style="color:var(--ink2)">{{ funding.total_rounds }}</b> priced rounds tracked, <b style="color:var(--ink2)">${{ (funding.total_usd / 1000)|round(1) }}B</b> headline value. <a href="/data/funding/" style="color:var(--link);font-weight:600">Full table →</a></p>
+<p style="font-size:11.5px;color:var(--muted);margin:8px 0 0"><b style="color:var(--ink2)">{{ funding.total_rounds }}</b> priced rounds tracked, <b style="color:var(--ink2)">${{ (funding.total_usd / 1000)|round(1) }}B</b> headline value. Window: the last {{ funding.series|length }} months, through the build date. <a href="/data/funding/" style="color:var(--link);font-weight:600">Full table →</a></p>
+{% else %}
+<p class="empty-state">No priced financing round in the tracked window yet — the chart is withheld rather than drawn at zero.</p>
+{% endif %}
 </div>
 <div>
 <div class="kicker" style="margin-bottom:6px">Coverage velocity, last 30 days</div>

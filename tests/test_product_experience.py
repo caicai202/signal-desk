@@ -1,0 +1,304 @@
+"""What the reader is told about the analysis — and whether it is true.
+
+The Phase A audit found three things the site asserted that its own data did not
+support: deep dives claimed every figure came from the listed sources (45 of 120
+figures did not), charts were drawn from the *feed* each story arrived on rather
+than what the story was about, and pages implied an editorial review that never
+happened.
+
+These tests pin the fixes:
+  * a figure is traced to the dispatch whose text actually carries it, scoped by
+    the clause around the figure rather than by the newest dispatch that happens
+    to print the same digits;
+  * a figure with no such dispatch is reported as unlocated instead of being
+    pinned on a plausible neighbour;
+  * topics are counted two ways, with the denominators the pages promise;
+  * review status says AI-assisted and never claims a human read the page;
+  * the correction channel is a link that lands somewhere;
+  * zero is drawn as zero, not as a two-pixel bar.
+"""
+from __future__ import annotations
+
+import re
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+from src.config import Settings
+from src.pipeline.rewrite import CATEGORY_FRAME
+from src.pipeline.taxonomy import classify
+from src.site import SiteGenerator
+from src.site.generator import _figure_ledger, _sentence_around
+from src.storage import Brief, Database, Entity, Event, EventEntity
+
+
+def _ev(event_id: str, title: str, note: str = "") -> SimpleNamespace:
+    return SimpleNamespace(id=event_id, title=title, editor_note=note, so_what=note)
+
+
+class TestFigureLedger(unittest.TestCase):
+    """The ledger's whole job is to refuse to guess."""
+
+    def test_the_clause_decides_not_the_newest_holder(self):
+        """A newer story printing "50%" is not the source of the 50% figure."""
+        events = [
+            _ev("enron", "Interesting fact: Nvidia took Enron's place on the S&P 500",
+                "Nvidia accounts for about 50% of the index's weight"),
+            _ev("huang", "Huang Says Trump Asked for 50% of Nvidia China Chip Sales"),
+        ]
+        body = ("Huang's claim that Trump asked for 50% of Nvidia China chip sales "
+                "points the same way: China revenue stays hostage.")
+        rows, unlocated, cited = _figure_ledger(body, events)
+        self.assertEqual([r["event"].id for r in rows], ["huang"])
+        self.assertEqual(unlocated, [])
+        self.assertEqual(cited, {"huang"})
+
+    def test_digits_without_context_are_not_provenance(self):
+        events = [_ev("a", "Nvidia capacity plans"), _ev("b", "Chip policy note")]
+        body = "Roughly 88% of respondents said something we cannot attribute."
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual(rows, [])
+        self.assertEqual(unlocated, ["88%"])
+
+    def test_a_sentence_carrying_two_numbers_is_split(self):
+        events = [
+            _ev("samsung", "Samsung shares fall after $14.5 billion Modexus buyout deal"),
+            _ev("spacex", "SpaceX wins FCC approval to deploy 1 million orbital data centers"),
+        ]
+        body = ("Samsung's $14.5 billion Modexus bid to expand AI cooling was followed "
+                "by a share fall, while SpaceX won FCC approval for 1 million satellites.")
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual(unlocated, [])
+        self.assertEqual({r["figure"]: r["event"].id for r in rows},
+                         {"$14.5 billion": "samsung", "1 million": "spacex"})
+
+    def test_sentence_scope_stops_at_the_clause(self):
+        text = ("Samsung's bid failed, while SpaceX won approval. A later line.")
+        start = text.index("SpaceX")
+        clause = _sentence_around(text, start, start + 6)
+        self.assertNotIn("Samsung", clause)
+        self.assertNotIn("later line", clause)
+
+    def test_the_same_figure_is_listed_once(self):
+        events = [_ev("a", "TSMC adds $100 billion to Arizona buildout")]
+        body = "TSMC added $100 billion. The same $100 billion was announced publicly."
+        rows, _, _ = _figure_ledger(body, events)
+        self.assertEqual([r["figure"] for r in rows], ["$100 billion"])
+
+
+class ProductFixture(unittest.TestCase):
+    """A small archive where every promise above is visible in rendered HTML."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.out = root / "out"
+        self.settings = Settings(
+            root=root,
+            site={
+                "name": "Signal Desk",
+                "tagline": "The business of AI, tracked.",
+                "description": "A test archive.",
+                "language": "en-US",
+                "seo_title": "AI Industry Intelligence | Signal Desk",
+                "seo_description": "Track the business of AI.",
+                "positioning": "AI industry intelligence",
+                "logo": "/logo-512.png",
+            },
+            navigation=[{"label": "Analysis", "path": "/briefs/"},
+                        {"label": "Latest", "path": "/latest/"}],
+            entities={},
+            adsense={"enabled": False, "publisher_id": "", "slots": {}},
+            monetization={"data_note": "Counted from the archive."},
+            site_url="https://sift.example.com",
+            db_path=root / "signals.db",
+            out_dir=self.out,
+        )
+        db = Database(self.settings.db_path)
+        self.addCleanup(db.engine.dispose)
+        self.db = db
+        now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+        with db.session() as s:
+            nvidia = Entity(key="nvidia", slug="nvidia", name="Nvidia",
+                            kind="company", derived=0)
+            s.add(nvidia)
+            s.flush()
+            # category is the *feed* label on purpose: the page must ignore it.
+            events = [
+                Event(id="e1", title="Nvidia chips face new export controls",
+                      url="https://www.reuters.com/2026/12/01/e1/",
+                      summary="The Commerce Department tightened rules on advanced GPUs.",
+                      so_what="Nvidia's China run rate of roughly $17B stays contingent.",
+                      source_name="Reuters", category="tech",
+                      published=now, status="published"),
+                Event(id="e2", title="TSMC expands its Arizona buildout",
+                      url="https://www.reuters.com/2026/12/01/e2/",
+                      summary="The foundry added another phase of construction.",
+                      so_what=CATEGORY_FRAME["venture"],
+                      source_name="Reuters", category="business",
+                      published=now - timedelta(minutes=1), status="published"),
+                # matches no rule at all: it must stay an honest unknown
+                Event(id="e3", title="A quiet week at the office",
+                      url="https://www.reuters.com/2026/12/01/e3/",
+                      summary="Nothing specific happened.",
+                      so_what="Nothing specific.",
+                      source_name="Reuters", category="tech",
+                      published=now - timedelta(minutes=2), status="published"),
+            ]
+            # a dossier needs five dispatches before it is rendered at all
+            for i in range(3):
+                events.append(Event(
+                    id=f"f{i}", title=f"Nvidia chips capacity note {i}",
+                    url=f"https://www.reuters.com/2026/12/01/f{i}/",
+                    summary="Capacity planning for advanced GPUs.",
+                    so_what="A note.",
+                    source_name="Reuters", category="tech",
+                    published=now - timedelta(minutes=3 + i), status="published"))
+            s.add_all(events)
+            s.flush()
+            for ev in events:
+                s.add(EventEntity(event_id=ev.id, entity_id=nvidia.id))
+            s.add(Brief(
+                entity_key="nvidia",
+                title="Nvidia's risk has moved from demand to Washington",
+                body=("A judgment paragraph.\n\nA heading\n\n"
+                      "The China exposure sits at roughly $17B in annual revenue, "
+                      "which is the whole argument.\n\n"
+                      "An unattributable 42% appears here."),
+                event_count=3, generated_at=now, model="test"))
+            s.commit()
+        SiteGenerator(self.settings, db).generate()
+
+    def read(self, rel: str) -> str:
+        return (self.out / rel).read_text(encoding="utf-8")
+
+
+class TestDeepDiveEvidence(ProductFixture):
+    def test_review_status_is_ai_assisted_and_not_a_human_claim(self):
+        page = self.read("briefs/nvidia.html")
+        self.assertIn("AI-assisted", page)
+        self.assertNotIn("reviewed by Signal Desk", page)
+        self.assertNotIn("Editorially reviewed", page)
+
+    def test_every_figure_row_links_a_dispatch_and_its_original(self):
+        page = self.read("briefs/nvidia.html")
+        table = page[page.index("Numbers in this analysis"):]
+        table = table[:table.index("</table>")]
+        self.assertIn("$17", table)
+        self.assertIn('href="/events/e1"', table)
+        self.assertIn("https://www.reuters.com/2026/12/01/e1/", table)
+
+    def test_figures_without_a_dispatch_are_reported_not_hidden(self):
+        page = self.read("briefs/nvidia.html")
+        self.assertIn("42%", page)
+        self.assertIn("unverified", page.lower())
+
+    def test_the_sources_block_lists_the_cited_dispatch(self):
+        page = self.read("briefs/nvidia.html")
+        sources = page[page.index('id="sources"'):]
+        self.assertIn("https://www.reuters.com/2026/12/01/e1/", sources)
+
+    def test_the_page_does_not_promise_a_check_that_did_not_happen(self):
+        page = self.read("briefs/nvidia.html")
+        self.assertNotIn("Every figure above is drawn from one of these dispatches", page)
+        self.assertIn("Nobody reviewed this page line by line", page)
+
+
+class TestTopicAccounting(ProductFixture):
+    def test_the_primary_topic_comes_from_the_story_not_the_feed(self):
+        page = self.read("events/e1.html")
+        primary, _ = classify("Nvidia chips face new export controls",
+                             "The Commerce Department tightened rules on advanced GPUs.")
+        self.assertEqual(primary, "chips")
+        self.assertIn("Semiconductors", page)
+        self.assertIn('href="/trending/#topic-chips"', page)
+
+    def test_an_unmatched_story_is_labelled_unclassified(self):
+        page = self.read("events/e3.html")
+        self.assertIn("Unclassified", page)
+
+    def test_the_two_denominators_are_kept_apart(self):
+        page = self.read("trending/index.html")
+        table = page[page.index("Topics, counted two ways"):]
+        table = table[:table.index("</table>")]
+        chips_row = table[table.index('id="topic-chips"'):]
+        chips_row = chips_row[:chips_row.index("</tr>")]
+        self.assertIn("<strong>Semiconductors", chips_row)
+        # chips is the primary topic of e1, and also *mentioned* by e2? no —
+        # e2 is data_center. One primary, one mention, same denominator.
+        self.assertIn("Primary counts sum to", page)
+        self.assertIn("mention column", page)
+
+    def test_zero_is_written_as_zero_and_never_as_a_two_pixel_bar(self):
+        page = self.read("index.html")
+        self.assertIn("withheld rather than drawn at zero", page)
+
+    def test_the_data_page_reports_topics_as_well_as_publishers(self):
+        page = self.read("data/index.html")
+        self.assertIn("What the archive is about", page)
+        self.assertIn("Primary counts sum to", page)
+        self.assertIn('href="/trending/#topic-chips"', page)
+
+    def test_the_archive_size_is_stated_for_every_chart(self):
+        page = self.read("trending/index.html")
+        self.assertIn("Denominator:", page)
+        self.assertIn("Window:", page)
+
+
+class TestCorrections(ProductFixture):
+    def test_the_corrections_page_exists_and_explains_itself(self):
+        page = self.read("corrections/index.html")
+        self.assertIn("How to report", page)
+        self.assertIn("no form", page.lower())
+
+    def test_the_footer_links_it_from_every_page(self):
+        for rel in ("index.html", "events/e1.html", "briefs/nvidia.html"):
+            self.assertIn('href="/corrections/"', self.read(rel), rel)
+
+    def test_the_report_link_lands_on_a_real_tracker_with_the_page_prefilled(self):
+        page = self.read("briefs/nvidia.html")
+        found = re.search(r'href="(https://github\.com/[^"]*issues/new[^"]*)"', page)
+        self.assertIsNotNone(found)
+        self.assertIn("briefs", found.group(1))
+
+
+class TestMethodologyWording(ProductFixture):
+    def test_methodology_describes_an_automated_pipeline(self):
+        page = self.read("methodology/index.html")
+        self.assertIn("AI-assisted", page)
+        self.assertNotIn("checked by an editor", page)
+
+    def test_methodology_names_the_only_review_labels_in_use(self):
+        page = self.read("methodology/index.html")
+        self.assertIn("Auto-published", page)
+        self.assertIn("AI-assisted analysis", page)
+
+
+class TestUnchangedContracts(ProductFixture):
+    """P0 work must not cost the site the things that already worked."""
+
+    def test_canonical_survives_on_a_deep_page(self):
+        self.assertIn('rel="canonical" href="https://sift.example.com/briefs/nvidia"',
+                      self.read("briefs/nvidia.html"))
+
+    def test_the_sources_anchor_still_resolves(self):
+        self.assertIn('id="sources"', self.read("briefs/nvidia.html"))
+
+    def test_sitemap_and_feeds_are_still_written(self):
+        for rel in ("sitemap.xml", "feed.xml", "atom.xml"):
+            self.assertTrue((self.out / rel).is_file(), rel)
+        self.assertIn("/briefs/nvidia", self.read("sitemap.xml"))
+
+    def test_historical_event_urls_are_unchanged(self):
+        self.assertTrue((self.out / "events" / "e1.html").is_file())
+
+    def test_the_data_pages_collapse_to_one_column_on_phones(self):
+        css = self.read("index.html")
+        self.assertIn(".two-up{grid-template-columns:1fr!important", css)
+
+
+if __name__ == "__main__":
+    unittest.main()

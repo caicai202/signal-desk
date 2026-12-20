@@ -26,7 +26,7 @@
 <div class="spark-x" style="margin-bottom:26px">{% for m in funding.series %}<div>{{ m.label }}</div>{% endfor %}</div>
 
 <div class="kicker" style="margin-bottom:8px">Monthly table</div>
-<table class="data-table">
+<div class="table-scroll"><table class="data-table">
 <tr><th>Month</th><th style="text-align:right">Rounds</th><th style="text-align:right">Headline value</th><th>&nbsp;</th></tr>
 {% for m in funding.series %}
 <tr>
@@ -36,11 +36,11 @@
 <td style="width:40%">{% if m.total %}<span class="data-bar" style="width:{{ (m.total / fmax * 100)|round|int }}%"></span>{% endif %}</td>
 </tr>
 {% endfor %}
-</table>
+</table></div>
 
 <div class="rule" style="margin:34px 0"></div>
 <div class="kicker" style="margin-bottom:8px">Largest rounds in the archive</div>
-<table class="data-table">
+<div class="table-scroll"><table class="data-table">
 <tr><th>Company</th><th>Round</th><th style="text-align:right">Headline value</th></tr>
 {% for r in funding.largest %}
 <tr>
@@ -50,7 +50,7 @@
 </tr>
 {% endfor %}
 {% if not funding.largest %}<tr><td colspan="3" style="color:var(--muted)">No priced rounds recorded yet.</td></tr>{% endif %}
-</table>
+</table></div>
 
 {% if data_note %}<p style="font-size:11px;color:var(--muted);margin-top:24px">{{ data_note }}</p>{% endif %}
 <p style="font-size:11px;color:var(--muted)">Method: amounts are parsed from dispatch headlines; see <a href="/methodology/" style="color:var(--link)">the methodology</a>. Back to <a href="/data/" style="color:var(--link)">Data</a>.</p>

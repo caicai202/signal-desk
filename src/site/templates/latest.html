@@ -14,7 +14,7 @@
 <div id="archive">
 {% for ev in events %}
 <article class="story">
-<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; {{ ev.category }}</div>
+<div class="byline"><strong>{{ ev.source_name }}</strong> &nbsp;·&nbsp; {{ ev.published|date }} &nbsp;·&nbsp; <a href="/trending/#topic-{{ ev.topic }}">{{ ev.topic_label }}</a></div>
 <h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3>
 {% if ev.editor_note %}<div class="note">{{ ev.editor_note }}</div>
 {% elif ev.so_what %}<div class="note">{{ ev.so_what }}</div>{% endif %}
