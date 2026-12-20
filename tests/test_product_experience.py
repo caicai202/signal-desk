@@ -522,6 +522,12 @@ class TestArchiveExplorer(ProductFixture):
         for key in ("q", "topic", "company", "from", "to", "sort"):
             self.assertIn("params.set('" + key + "'", page)
 
+    def test_facet_all_option_counts_respect_other_active_filters(self):
+        page = self.read("latest/index.html")
+        self.assertIn("var topicTotal=rows.filter(function(row){return matches(row,'topic');}).length", page)
+        self.assertIn("var companyTotal=rows.filter(function(row){return matches(row,'company');}).length", page)
+        self.assertIn("firstLabel+' ('+totalCount+')'", page)
+
     def test_invalid_facets_dates_and_sort_are_cleared(self):
         page = self.read("latest/index.html")
         self.assertIn("unknown topic filter was cleared", page)
@@ -581,6 +587,13 @@ class TestSearchIndexPageCrossCheck(ProductFixture):
         self.assertEqual(report["indexed_events"], report["rendered_event_pages"])
         self.assertGreater(report["facet_combinations_checked"], 0)
         self.assertGreater(report["index_gzip_bytes_level_9"], 0)
+        dates = sorted({
+            row["date"] for row in json.loads(
+                (self.out / "search-index.json").read_text(encoding="utf-8")
+            ) if row["date"]
+        })
+        expected_windows = 1 + 2 * len(dates) + len(dates) * (len(dates) + 1) // 2
+        self.assertEqual(report["date_windows"], expected_windows)
 
     def test_event_pages_expose_facet_metadata_for_independent_verification(self):
         page = self.read("events/e1.html")

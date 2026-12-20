@@ -146,9 +146,9 @@
         +((row.topic_label||'').toLowerCase().indexOf(term)>-1?1:0);
     },0);
   }
-  function setOptions(select,firstLabel,items,counts,selected){
+  function setOptions(select,firstLabel,items,counts,selected,totalCount){
     select.textContent='';
-    select.add(new Option(firstLabel+' ('+rows.length+')',''));
+    select.add(new Option(firstLabel+' ('+totalCount+')',''));
     items.forEach(function(item){
       var option=new Option(item.label+' ('+(counts[item.value]||0)+')',item.value);
       select.add(option);
@@ -172,8 +172,10 @@
       .sort(function(a,b){return a.label.localeCompare(b.label);});
     var companies=Object.keys(companyLabels).map(function(value){return {value:value,label:companyLabels[value]};})
       .sort(function(a,b){return a.label.localeCompare(b.label);});
-    setOptions(topicSelect,'All topics',topics,topicCounts,state.topic);
-    setOptions(companySelect,'All companies',companies,companyCounts,state.company);
+    var topicTotal=rows.filter(function(row){return matches(row,'topic');}).length;
+    var companyTotal=rows.filter(function(row){return matches(row,'company');}).length;
+    setOptions(topicSelect,'All topics',topics,topicCounts,state.topic,topicTotal);
+    setOptions(companySelect,'All companies',companies,companyCounts,state.company,companyTotal);
   }
   function render(){
     updateFacets();

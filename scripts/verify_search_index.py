@@ -75,11 +75,16 @@ def verify_search_index(out: Path) -> dict:
     })
     dates = sorted({row["date"] for row in direct if row["date"]})
     if dates:
-        middle = dates[len(dates) // 2]
-        windows = [
-            ("", ""), (dates[0], dates[0]), (dates[-1], dates[-1]),
-            (dates[0], dates[-1]), (middle, dates[-1]), (dates[0], middle),
-        ]
+        # Exercise every valid inclusive range whose boundaries are observed
+        # dates, plus each open-ended range and the unbounded archive.
+        windows = [("", "")]
+        windows.extend((start, "") for start in dates)
+        windows.extend(("", end) for end in dates)
+        windows.extend(
+            (dates[i], dates[j])
+            for i in range(len(dates))
+            for j in range(i, len(dates))
+        )
     else:
         windows = [("", "")]
 
