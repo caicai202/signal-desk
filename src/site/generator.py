@@ -958,6 +958,10 @@ class SiteGenerator:
                 "source": e.source_name,
                 "date": e.published.strftime("%Y-%m-%d") if e.published else "",
                 "entities": [x.name for x in entities_by_event.get(e.id, [])],
+                "companies": [
+                    {"slug": x.slug, "name": x.name}
+                    for x in entities_by_event.get(e.id, []) if x.kind == "company"
+                ],
             }
             for e in events
         ]

@@ -468,7 +468,7 @@ class TestStandaloneSearchIndex(ProductFixture):
         self.assertEqual(indexed, rendered)
         self.assertEqual(len(rows), len(indexed))
         required = {"id", "title", "summary", "topic", "topic_label",
-                    "source", "date", "entities"}
+                    "source", "date", "entities", "companies"}
         self.assertTrue(all(required <= row.keys() for row in rows))
 
     def test_search_index_is_not_inlined_into_the_homepage(self):
@@ -492,6 +492,59 @@ class TestSearchIndexInvariant(unittest.TestCase):
 
     def test_matching_ids_pass(self):
         _assert_search_index_matches_rendered([{"id": "b"}, {"id": "a"}], ["a", "b"])
+
+
+class TestArchiveExplorer(ProductFixture):
+    def test_latest_page_loads_the_standalone_index_not_inline_events(self):
+        page = self.read("latest/index.html")
+        self.assertIn('data-index-url="/search-index.json"', page)
+        self.assertIn("Loading the archive index", page)
+        self.assertNotIn('id="archiveResults"><article', page)
+
+    def test_latest_page_exposes_all_shareable_filters_and_states(self):
+        page = self.read("latest/index.html")
+        for control in ("archiveTopic", "archiveCompany", "archiveFrom",
+                        "archiveTo", "archiveSort"):
+            self.assertIn('id="' + control + '"', page)
+        for state_id in ("archiveEmpty", "archiveError", "archiveRetry"):
+            self.assertIn('id="' + state_id + '"', page)
+        self.assertIn("does not silently fall back", page)
+
+    def test_latest_restores_and_replaces_url_query_state(self):
+        page = self.read("latest/index.html")
+        self.assertIn("new URLSearchParams(location.search)", page)
+        self.assertIn("history.replaceState", page)
+        for key in ("q", "topic", "company", "from", "to", "sort"):
+            self.assertIn("params.set('" + key + "'", page)
+
+    def test_invalid_facets_dates_and_sort_are_cleared(self):
+        page = self.read("latest/index.html")
+        self.assertIn("unknown topic filter was cleared", page)
+        self.assertIn("unknown company filter was cleared", page)
+        self.assertIn("invalid start date was cleared", page)
+        self.assertIn("unknown sort order was reset", page)
+
+    def test_unclassified_is_a_real_topic_facet(self):
+        page = self.read("latest/index.html")
+        self.assertIn("return row.topic||'unclassified'", page)
+        self.assertIn("row.topic_label||'Unclassified'", page)
+
+    def test_archive_has_loading_failure_and_empty_result_copy(self):
+        page = self.read("latest/index.html")
+        self.assertIn("No dispatches match these filters", page)
+        self.assertIn("archive index could not be loaded", page)
+        self.assertIn("full-archive search is unavailable", page)
+
+    def test_mobile_layout_and_reduced_motion_are_defined(self):
+        page = self.read("latest/index.html")
+        self.assertIn("@media(max-width:420px)", page)
+        self.assertIn("@media(prefers-reduced-motion:reduce)", page)
+
+    def test_global_search_submits_to_latest_with_query_parameter(self):
+        home = self.read("index.html")
+        self.assertIn("location.href=target", home)
+        self.assertIn("var target='/latest/?q='+encodeURIComponent", home)
+        self.assertNotIn("sessionStorage", home)
 
 
 if __name__ == "__main__":

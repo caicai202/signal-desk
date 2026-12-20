@@ -195,21 +195,14 @@
 <script>
 (function(){
   var stories=[].slice.call(document.querySelectorAll('.story'));
-  var query=(sessionStorage.getItem('sd_query')||'').toLowerCase();
-  sessionStorage.removeItem('sd_query');
   var active='all';
-  var searchInput=document.getElementById('siteSearch');
-  if(query&&searchInput)searchInput.value=query;
   function apply(){
-    var q=(searchInput?searchInput.value:query).toLowerCase().trim();
     /* `visible`, not `shown`: the Jinja namespace above is the build-time count
        of rendered stories that decides the ad slot; this is the browser-side
-       count of stories surviving the filter. Same word, different jobs. */
+       count of stories surviving the topic filter. */
     var visible=0;
     stories.forEach(function(el){
-      var okCat=active==='all'||el.dataset.cat===active;
-      var okQ=!q||el.dataset.text.indexOf(q)>-1;
-      var ok=okCat&&okQ;
+      var ok=active==='all'||el.dataset.cat===active;
       el.style.display=ok?'':'none';
       if(ok)visible++;
     });
@@ -227,8 +220,6 @@
       apply();
     });
   });
-  if(searchInput)searchInput.addEventListener('input',apply);
-  if(query)apply();
 })();
 </script>
 {% endblock %}
