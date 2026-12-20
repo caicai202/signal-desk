@@ -1031,6 +1031,7 @@ class SiteGenerator:
                 **base_ctx,
                 "event": ev,
                 "entities": [x for x in linked if has_page(x.id)],
+                "search_companies": [x for x in linked if x.kind == "company"],
                 "related": list(related.values())[:6],
                 "noindex": ev.id in noindex_ids,
                 "deep_slug": deep_slug,

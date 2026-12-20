@@ -32,6 +32,7 @@ from src.pipeline.rewrite import CATEGORY_FRAME
 from src.pipeline.taxonomy import classify
 from src.site import SiteGenerator
 from src.site.generator import (_assert_search_index_matches_rendered, _figure_ledger, _sentence_around)
+from scripts.verify_search_index import verify_search_index
 from src.storage import Brief, Database, Entity, Event, EventEntity
 
 
@@ -549,6 +550,22 @@ class TestArchiveExplorer(ProductFixture):
         latest = self.read("latest/index.html")
         self.assertIn("location.pathname==='/latest/'", latest)
         self.assertIn("input.dispatchEvent(new Event('input'))", latest)
+
+
+
+class TestSearchIndexPageCrossCheck(ProductFixture):
+    def test_facet_combinations_match_independent_event_page_traversal(self):
+        report = verify_search_index(self.out)
+        self.assertEqual(report["indexed_events"], report["rendered_event_pages"])
+        self.assertGreater(report["facet_combinations_checked"], 0)
+        self.assertGreater(report["index_gzip_bytes_level_9"], 0)
+
+    def test_event_pages_expose_facet_metadata_for_independent_verification(self):
+        page = self.read("events/e1.html")
+        self.assertIn('class="event-search-metadata"', page)
+        self.assertIn('data-topic="chips"', page)
+        self.assertIn('data-date="2026-12-01"', page)
+        self.assertIn('data-company-slug="nvidia"', page)
 
 
 if __name__ == "__main__":
