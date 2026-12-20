@@ -87,6 +87,69 @@ class TestFigureLedger(unittest.TestCase):
         rows, _, _ = _figure_ledger(body, events)
         self.assertEqual([r["figure"] for r in rows], ["$100 billion"])
 
+    def test_the_dispatch_that_prints_the_number_beats_one_that_matches_the_words(self):
+        """Acceptance finding: $3 trillion was cited to a Fortune piece that
+        discussed mega-cap valuations without ever printing the number."""
+        events = [
+            _ev("fortune", "Tech stocks face 'moment of truth' as Huang testifies",
+                "Huang's testimony is now a market event for the thinning group of "
+                "mega-caps carrying US indexes."),
+            _ev("cnbc", "Jensen Huang faces Congress this week",
+                "Huang must trade concessions against the revenue concentration "
+                "that makes the stock's $3T-plus valuation defensible."),
+        ]
+        body = ("Nvidia is the heaviest name in a thinning group of mega-caps "
+                "carrying US indexes, with a valuation described at $3 trillion.")
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual(unlocated, [])
+        self.assertEqual([r["event"].id for r in rows], ["cnbc"])
+
+    def test_a_figure_no_dispatch_carries_is_unlocated_however_close_the_wording(self):
+        """Acceptance finding: $4 trillion had no holder and was still reported
+        as traced, to a dispatch about the same subject."""
+        events = [
+            _ev("fortune", "Tech stocks face 'moment of truth' as Huang testifies",
+                "The thinning group of mega-caps carrying US indexes has $3 trillion "
+                "of valuation riding on Huang's testimony."),
+        ]
+        body = ("Nvidia is the heaviest name in a thinning group of mega-caps carrying "
+                "US indexes, with a valuation described at $3 trillion and above — and, "
+                "per the December 2 coverage, over $4 trillion.")
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual([r["figure"] for r in rows], ["$3 trillion"])
+        self.assertEqual(unlocated, ["$4 trillion"])
+
+    def test_the_same_number_written_differently_is_the_same_source(self):
+        events = [
+            _ev("tc", "OpenAI's annualized revenue reportedly hovers at $50B",
+                "The run rate is the whole argument."),
+        ]
+        body = "OpenAI carries $50 billion in annualized revenue now."
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual(unlocated, [])
+        self.assertEqual([r["event"].id for r in rows], ["tc"])
+
+    def test_a_larger_number_does_not_stand_in_for_a_smaller_one(self):
+        events = [_ev("a", "Nvidia China revenue reaches $170B")]
+        body = "Roughly $17 of China revenue is at stake."
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual(rows, [])
+        self.assertEqual(unlocated, ["$17"])
+
+    def test_one_holder_is_enough_when_no_other_dispatch_competes(self):
+        """The number appears exactly once in the record; wording that adds
+        little must not veto the only place it exists."""
+        events = [
+            _ev("dots", "OpenAI rolls out Dots agent to ChatGPT Plus",
+                "OpenAI is betting its $20-a-month consumer subscribers can absorb "
+                "the compute cost of agents."),
+            _ev("other", "An unrelated funding note", "Nothing to do with pricing."),
+        ]
+        body = "Agentic workloads now land on $20-a-month accounts."
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual(unlocated, [])
+        self.assertEqual([r["event"].id for r in rows], ["dots"])
+
 
 class ProductFixture(unittest.TestCase):
     """A small archive where every promise above is visible in rendered HTML."""
@@ -248,6 +311,28 @@ class TestTopicAccounting(ProductFixture):
         self.assertIn("Window:", page)
 
 
+class TestStructuredDataClassification(ProductFixture):
+    """Machine-readable classification must match what the page shows."""
+
+    def test_article_section_is_the_topic_not_the_feed(self):
+        page = self.read("events/e1.html")
+        section = re.search(r'"articleSection":\s*"([^"]*)"', page)
+        self.assertIsNotNone(section)
+        self.assertIn("Semiconductors", section.group(1))
+        self.assertNotEqual(section.group(1), "tech")
+
+    def test_the_feed_category_is_the_topic_not_the_feed_label(self):
+        feed = self.read("feed.xml")
+        self.assertIn("<category>Semiconductors", feed)
+        self.assertNotIn("<category>tech</category>", feed)
+
+    def test_the_unclassified_event_agrees_across_page_markup_and_feed(self):
+        page = self.read("events/e3.html")
+        section = re.search(r'"articleSection":\s*"([^"]*)"', page)
+        self.assertEqual(section.group(1), "Unclassified")
+        self.assertIn("<category>Unclassified</category>", self.read("feed.xml"))
+
+
 class TestCorrections(ProductFixture):
     def test_the_corrections_page_exists_and_explains_itself(self):
         page = self.read("corrections/index.html")
@@ -264,6 +349,38 @@ class TestCorrections(ProductFixture):
         self.assertIsNotNone(found)
         self.assertIn("briefs", found.group(1))
 
+    def _report_query(self, rel: str) -> dict:
+        from urllib.parse import parse_qs, urlsplit
+        page = self.read(rel)
+        found = re.search(r'href="(https://github\.com/[^"]*issues/new[^"]*)"', page)
+        self.assertIsNotNone(found, rel)
+        return parse_qs(urlsplit(found.group(1).replace("&amp;", "&")).query)
+
+    def test_the_issue_carries_the_page_title_and_the_label(self):
+        q = self._report_query("briefs/nvidia.html")
+        self.assertIn("Nvidia's risk has moved from demand to Washington", q["title"][0])
+        self.assertEqual(q["labels"], ["correction"])
+
+    def test_the_issue_body_names_the_page_and_what_to_describe(self):
+        q = self._report_query("events/e1.html")
+        self.assertIn("https://sift.example.com/events/e1", q["body"][0])
+        self.assertIn("What is wrong:", q["body"][0])
+        self.assertIn("figure / date / company / link", q["body"][0])
+
+    def test_the_corrections_page_opens_a_prefilled_issue_not_an_empty_one(self):
+        from urllib.parse import parse_qs, urlsplit
+        page = self.read("corrections/index.html")
+        hrefs = re.findall(r'href="(https://github\.com/[^"]*issues/new[^"]*)"', page)
+        self.assertTrue(hrefs)
+        q = parse_qs(urlsplit(hrefs[0].replace("&amp;", "&")).query)
+        self.assertTrue(q["title"][0].strip())
+        self.assertIn("Page URL", q["body"][0])
+        self.assertEqual(q["labels"], ["correction"])
+
+    def test_a_single_unlocated_figure_is_reported_in_the_singular(self):
+        page = self.read("briefs/nvidia.html")
+        self.assertIn("could not be located in the record and is listed", page)
+
 
 class TestMethodologyWording(ProductFixture):
     def test_methodology_describes_an_automated_pipeline(self):
@@ -275,6 +392,21 @@ class TestMethodologyWording(ProductFixture):
         page = self.read("methodology/index.html")
         self.assertIn("Auto-published", page)
         self.assertIn("AI-assisted analysis", page)
+
+    def test_methodology_calls_the_figure_gate_an_audit_not_a_veto(self):
+        """Acceptance finding: the copy claimed a blocking check that only reports."""
+        page = self.read("methodology/index.html")
+        self.assertIn("It reports; it does not block publication", page)
+        self.assertNotIn("No model output reaches a page without passing them", page)
+
+    def test_methodology_states_what_the_ledger_does_not_cover(self):
+        page = self.read("methodology/index.html")
+        self.assertIn("not dates", page)
+        self.assertIn("bare counts", page)
+
+    def test_methodology_explains_the_gap_between_rows_and_rendered_events(self):
+        page = self.read("methodology/index.html")
+        self.assertIn("render-time counts", page)
 
 
 class TestUnchangedContracts(ProductFixture):

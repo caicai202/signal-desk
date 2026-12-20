@@ -33,7 +33,7 @@
 <div class="kicker-plain" style="margin-bottom:6px">Numbers in this analysis, and where they come from</div>
 <p style="font-size:12px;color:var(--muted);margin:0 0 10px">
 {% if figure_rows and unlocated_figures %}
-{{ figure_rows|length }} of {{ figure_rows|length + unlocated_figures|length }} figures trace to a dispatch listed below; {{ unlocated_figures|length }} could not be located in the record and are listed at the end of this block.
+{{ figure_rows|length }} of {{ figure_rows|length + unlocated_figures|length }} figures trace to a dispatch listed below — the dispatch text carries that number, not just its subject; {{ unlocated_figures|length }} could not be located in the record and {% if unlocated_figures|length == 1 %}is listed{% else %}are listed{% endif %} at the end of this block.
 {% elif figure_rows %}
 All {{ figure_rows|length }} figures in this analysis trace to a dispatch listed below — same number, same source text.
 {% else %}
