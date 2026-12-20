@@ -381,6 +381,31 @@ class TestCorrections(ProductFixture):
         page = self.read("briefs/nvidia.html")
         self.assertIn("could not be located in the record and is listed", page)
 
+    def test_the_corrections_page_href_escapes_its_query_separators(self):
+        """The generic link is injected with `|safe`, so it skips autoescaping.
+
+        Raw `&` in an attribute is tolerated by browsers and rejected by HTML
+        validators; the separators must be `&amp;`, once, and the parameters
+        must survive the escape.
+        """
+        from urllib.parse import parse_qs, urlsplit
+        page = self.read("corrections/index.html")
+        hrefs = re.findall(r'href="(https://github\.com/[^"]*issues/new[^"]*)"', page)
+        self.assertTrue(hrefs)
+        href = hrefs[0]
+        self.assertNotRegex(href, r"&(?!amp;)")          # no bare separator
+        self.assertNotIn("&amp;amp;", href)              # not escaped twice
+        query = parse_qs(urlsplit(href.replace("&amp;", "&")).query)
+        self.assertEqual(sorted(query), ["body", "labels", "title"])
+        self.assertEqual(query["labels"], ["correction"])
+
+    def test_every_page_level_report_href_is_escaped_too(self):
+        for rel in ("events/e1.html", "briefs/nvidia.html"):
+            page = self.read(rel)
+            href = re.search(r'href="(https://github\.com/[^"]*issues/new[^"]*)"', page).group(1)
+            self.assertNotRegex(href, r"&(?!amp;)", rel)
+            self.assertNotIn("&amp;amp;", href, rel)
+
 
 class TestMethodologyWording(ProductFixture):
     def test_methodology_describes_an_automated_pipeline(self):

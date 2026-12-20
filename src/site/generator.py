@@ -1699,7 +1699,14 @@ def correction_url(
 
 
 def correction_link_html(site_url: str) -> str:
-    """The generic entry on /corrections/, prefilled like every page-level one."""
+    """The generic entry on /corrections/, prefilled like every page-level one.
+
+    This string is injected into a paragraph rendered with `|safe`, so it skips
+    the autoescaping that the per-page links get from Jinja. The query string's
+    `&` separators therefore have to be escaped here, once: leaving them raw is
+    tolerated by browsers but is not valid HTML, and encoding the whole URL
+    would turn the separators into `%26` and break the form.
+    """
     from urllib.parse import quote
 
     title = quote("Correction or source question")
@@ -1709,11 +1716,12 @@ def correction_link_html(site_url: str) -> str:
         "What is wrong:\n\n"
         "What the linked source says instead:\n"
     )
-    url = (
-        "https://github.com/caicai202/signal-desk/issues/new"
-        f"?title={title}&body={body}&labels={quote(CORRECTION_LABEL)}"
+    params = f"title={title}&body={body}&labels={quote(CORRECTION_LABEL)}"
+    href = (
+        "https://github.com/caicai202/signal-desk/issues/new?"
+        + params.replace("&", "&amp;")
     )
-    return f'<a href="{url}" rel="nofollow">{url}</a>'
+    return f'<a href="{href}" rel="nofollow">{href}</a>'
 
 
 def _parse_brief_body(body: str) -> list[dict]:
