@@ -535,10 +535,17 @@ class TestArchiveExplorer(ProductFixture):
         self.assertIn("invalid start date was cleared", page)
         self.assertIn("unknown sort order was reset", page)
 
-    def test_unclassified_is_a_real_topic_facet(self):
+    def test_unclassified_is_a_real_topic_facet_without_a_silent_default(self):
+        # Unclassified rows are indexed with topic="unknown" and the label
+        # "Unclassified", so the facet exists without a fallback. A row that
+        # lost its topic is a broken payload: loadIndex rejects it and the page
+        # shows the failure state rather than filing it under "unclassified".
         page = self.read("latest/index.html")
-        self.assertIn("return row.topic||'unclassified'", page)
+        self.assertIn("function topicOf(row){return row.topic;}", page)
         self.assertIn("row.topic_label||'Unclassified'", page)
+        self.assertIn("row&&row.id&&row.topic", page)
+        self.assertIn("Index rows are missing required fields", page)
+        self.assertNotIn("row.topic||'unclassified'", page)
 
     def test_archive_has_loading_failure_and_empty_result_copy(self):
         page = self.read("latest/index.html")

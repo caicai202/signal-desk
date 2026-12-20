@@ -113,7 +113,11 @@
     var query=params.toString();
     history.replaceState(null,'',location.pathname+(query?'?'+query:'')+location.hash);
   }
-  function topicOf(row){return row.topic||'unclassified';}
+  // Every index row carries a topic key (unclassified rows are written as
+  // "unknown" with the label "Unclassified"), and loadIndex rejects rows that
+  // do not. So this is a plain read, not a silent default: a missing topic
+  // means the payload is broken and the page says so.
+  function topicOf(row){return row.topic;}
   function companiesOf(row){return Array.isArray(row.companies)?row.companies:[];}
   function textOf(row){
     return [row.title,row.summary,row.topic_label]
@@ -258,6 +262,7 @@
       .then(function(response){if(!response.ok)throw new Error('HTTP '+response.status);return response.json();})
       .then(function(data){
         if(!Array.isArray(data))throw new Error('Invalid index format');
+        if(!data.every(function(row){return row&&row.id&&row.topic;}))throw new Error('Index rows are missing required fields');
         rows=data;
         validateState();
         render();
