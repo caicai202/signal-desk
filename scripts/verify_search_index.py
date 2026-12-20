@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import time
 from pathlib import Path
 
 from bs4 import BeautifulSoup
@@ -83,6 +84,7 @@ def verify_search_index(out: Path) -> dict:
         windows = [("", "")]
 
     combinations = 0
+    verification_started = time.perf_counter()
     for topic in [None, *topics]:
         for company in [None, *companies]:
             for start, end in windows:
@@ -103,6 +105,7 @@ def verify_search_index(out: Path) -> dict:
                         f"page-only={sorted(expected - actual)[:8]}"
                     )
 
+    facet_verification_ms = (time.perf_counter() - verification_started) * 1000
     latest_path = out / "latest" / "index.html"
     latest_html = latest_path.read_text(encoding="utf-8") if latest_path.is_file() else ""
     latest_soup = BeautifulSoup(latest_html, "html.parser")
@@ -120,6 +123,7 @@ def verify_search_index(out: Path) -> dict:
         "topic_facets": len(topics),
         "company_facets": len(companies),
         "date_windows": len(windows),
+        "facet_verification_ms": round(facet_verification_ms, 2),
         "index_json_bytes": len(raw),
         "index_gzip_bytes_level_9": len(gzip.compress(raw, compresslevel=9)),
         "latest_html_bytes": len(latest_html.encode("utf-8")),

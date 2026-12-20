@@ -20,9 +20,13 @@ These tests pin the fixes:
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import re
 import tempfile
 import unittest
+
+from bs4 import BeautifulSoup
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -540,6 +544,24 @@ class TestArchiveExplorer(ProductFixture):
         page = self.read("latest/index.html")
         self.assertIn("@media(max-width:420px)", page)
         self.assertIn("@media(prefers-reduced-motion:reduce)", page)
+
+    def test_filter_and_sort_runtime_is_measured(self):
+        page = self.read("latest/index.html")
+        self.assertIn("performance.now()", page)
+        self.assertIn("Filter + sort", page)
+
+    def test_inline_javascript_parses_in_node_when_available(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is not installed in this environment")
+        soup = BeautifulSoup(self.read("latest/index.html"), "html.parser")
+        source = "\n;\n".join(
+            tag.get_text() for tag in soup.find_all("script") if not tag.get("src")
+        )
+        path = Path(self.tmp.name) / "latest-inline.js"
+        path.write_text(source, encoding="utf-8")
+        result = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_global_search_submits_to_latest_with_query_parameter(self):
         home = self.read("index.html")

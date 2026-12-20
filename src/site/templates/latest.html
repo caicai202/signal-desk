@@ -177,6 +177,7 @@
   }
   function render(){
     updateFacets();
+    var filterStarted=performance.now();
     var found=rows.filter(function(row){return matches(row,'');});
     found.sort(function(a,b){
       if(state.sort==='relevance'&&state.q){
@@ -185,6 +186,7 @@
       }
       return String(b.date||'').localeCompare(String(a.date||''))||String(a.id).localeCompare(String(b.id));
     });
+    var filterAndSortMs=performance.now()-filterStarted;
     results.textContent='';
     found.forEach(function(row){
       var article=document.createElement('article');
@@ -207,7 +209,8 @@
       }
       results.appendChild(article);
     });
-    status.textContent='Showing '+found.length+' of '+rows.length+' indexed events';
+    status.textContent='Showing '+found.length+' of '+rows.length+' indexed events · Filter + sort '+filterAndSortMs.toFixed(2)+' ms';
+    status.dataset.filterAndSortMs=filterAndSortMs.toFixed(2);
     empty.hidden=found.length!==0;
     error.hidden=true;
     root.setAttribute('aria-busy','false');
