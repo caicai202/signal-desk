@@ -239,11 +239,31 @@ KIND_DIRS = {
     "product": "products",
 }
 
+# The two things called "topics" are not the same thing, so they get different
+# words. This map names the dossier directories: a topic dossier is a page that
+# accumulates the dispatches filed under one entity (GPU, Israel, Beijing). The
+# content classification printed on events and counted on /trending/ and /data/
+# keeps the plain word "Topics". Renaming here changes the page title and the
+# cross-directory links as well, which is the point: one concept, one name.
 KIND_LABELS = {
     "companies": "Companies",
     "people": "People",
-    "topics": "Topics",
+    "topics": "Topic dossiers",
     "products": "Products",
+}
+
+
+# Directory pages are otherwise identical, so the sentence that explains a
+# directory lives here rather than in the template. Only topics carries one:
+# it is the directory a reader is most likely to confuse with the content
+# classification.
+LISTING_LEDE = {
+    "topics": (
+        "Each dossier collects the dispatches filed under one topic — GPU, "
+        "Israel, Beijing. These are entities, not the content topics counted on "
+        "the home page and in Trends: a story carries one content topic, but it "
+        "can sit in several dossiers."
+    ),
 }
 
 
@@ -1100,6 +1120,7 @@ class SiteGenerator:
             self._write(f"{folder}/index.html", "listing.html", {
                 **base_ctx,
                 "title": KIND_LABELS[folder],
+                "lede": LISTING_LEDE.get(folder, ""),
                 "entities": [e for e in entities if e.kind == kind and has_page(e.id)],
                 "directories": [d for d in directory_links if d["path"] != f"/{folder}/"],
             })
@@ -1242,7 +1263,10 @@ class SiteGenerator:
         ]
         for _, ent in brief_entities:
             lines.append(f"- [{ent.name}]({base}{page_url('briefs', ent.slug)})")
-        for heading, kind in (("Companies", "company"), ("People", "person"), ("Topics", "topic")):
+        # Headings name the dossier directories, so the third one follows
+        # KIND_LABELS rather than the plain word "Topics" used for the content
+        # classification.
+        for heading, kind in (("Companies", "company"), ("People", "person"), ("Topic dossiers", "topic")):
             rows = [
                 f"- [{e.name}]({base}{entity_path(e)})"
                 + (f": {e.description.strip()}" if (e.description or "").strip() else "")

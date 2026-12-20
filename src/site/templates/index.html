@@ -126,11 +126,11 @@
 
 {% if topics %}
 <div class="side-block">
-<div class="kicker-plain" style="margin-bottom:6px">Topics</div>
+<div class="kicker-plain" style="margin-bottom:6px">Topic dossiers</div>
 {% for ent,count in topics %}
 <a class="side-link" href="{{ entity_path(ent) }}"><span>{{ ent.name }}</span><span class="num">{{ count }}</span></a>
 {% endfor %}
-<div style="margin-top:10px"><a href="/topics/" style="font-size:11px;color:var(--link);font-weight:600">All topics →</a></div>
+<div style="margin-top:10px"><a href="/topics/" style="font-size:11px;color:var(--link);font-weight:600">All topic dossiers →</a></div>
 </div>
 {% endif %}
 
