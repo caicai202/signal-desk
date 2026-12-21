@@ -400,6 +400,16 @@ jobs:
       # A tar also keeps "the database and the images it references" one unit,
       # so restoring a day means fetching two files.
       #
+      # Uploads go over the S3 API (scripts/upload_r2.py), not `wrangler r2
+      # object put`, because wrangler refuses any file over 300 MiB. The image
+      # bundle crossed that on 2026-12-20 (308 MiB): the database and manifest
+      # kept landing, the images did not, and the step still looked green. The
+      # S3 endpoint multiparts the same file without a ceiling.
+      #
+      # wrangler stays as the fallback: exit 3 from the script means the R2 S3
+      # key pair is not configured, and the small objects must keep uploading
+      # exactly as they did before that pair existed.
+      #
       # Best-effort by design: continue-on-error keeps a rotated token, a renamed
       # bucket or an R2 incident from turning a green deploy red. A missed day
       # shows up as a hole in the bucket, which is where it is checked, not as a
@@ -414,6 +424,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.R2_BACKUP_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The S3 endpoint authenticates with an R2 access key pair, not with
+          # the Cloudflare API token above. Absent pair -> the script exits 3
+          # and every object falls back to wrangler, which only caps at 300 MiB.
+          R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: signal-desk-backups
           # Empty on scheduled runs, so the || keeps the comparison honest.
           FORCE_MONTHLY: ${{ inputs.force_monthly || 'false' }}
@@ -446,8 +462,24 @@ jobs:
           } > "$staging/manifest.txt"
           cat "$staging/manifest.txt"
 
+          if [ -n "${R2_ACCESS_KEY_ID:-}" ] && [ -n "${R2_SECRET_ACCESS_KEY:-}" ]; then
+            python -m pip install --quiet 'boto3>=1.34,<2.0' || \
+              echo "::warning::boto3 install failed; uploads will fall back to wrangler"
+          fi
+
           put() {
-            npx --yes wrangler@4 r2 object put "$R2_BUCKET/$1" --file "$2" --content-type "$3" --remote
+            key="$1"; file="$2"; type="$3"
+            status=0
+            python scripts/upload_r2.py \
+              --bucket "$R2_BUCKET" --key "$key" --file "$file" --content-type "$type" \
+              || status=$?
+            if [ "$status" -eq 0 ]; then
+              return 0
+            fi
+            if [ "$status" -ne 3 ]; then
+              return "$status"
+            fi
+            npx --yes wrangler@4 r2 object put "$R2_BUCKET/$key" --file "$file" --content-type "$type" --remote
           }
 
           put "daily/$day/signals.db"   "$staging/signals.db"   application/octet-stream
