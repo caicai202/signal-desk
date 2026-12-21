@@ -493,16 +493,30 @@ jobs:
           # broke, roll back a day"; twelve monthly ones answer "when did this
           # coverage gap start".
           #
+          # The monthly copy is the database only, on purpose. Its job is to
+          # answer a question about coverage and counts, which lives entirely in
+          # the db; the image bundle answers a different question ("what did
+          # this story look like") and is the same few hundred MB every day.
+          # Writing it forever is what made monthly/ the only unbounded part of
+          # the bucket: ~311 MB a month, never expired. The db is ~3 MB.
+          #
+          # The manifest that ships with it is rewritten to match: a monthly
+          # snapshot must not claim an images.tar.gz it did not upload, or
+          # anything reading the manifest as the authority on "which files
+          # should be here" would flag a permanent hole. images_bytes and
+          # images_sha256 are dropped, and the absence is stated explicitly.
+          #
           # force_monthly exists because this branch would otherwise go
           # untested until the first of the month: a bug here would surface
           # only after the monthly snapshot it was supposed to write was
           # already missing, with the next chance a month away.
           if [ "$(date -u +%d)" = "01" ] || [ "$FORCE_MONTHLY" = "true" ]; then
-            put "monthly/$month/signals.db"   "$staging/signals.db"   application/octet-stream
-            put "monthly/$month/manifest.txt" "$staging/manifest.txt" text/plain
-            if [ -f "$staging/images.tar.gz" ]; then
-              put "monthly/$month/images.tar.gz" "$staging/images.tar.gz" application/gzip
-            fi
+            monthly_manifest="$staging/manifest-monthly.txt"
+            grep -v -e '^images_sha256=' -e '^images_bytes=' "$staging/manifest.txt" \
+              > "$monthly_manifest" || true
+            echo "images_archived=no" >> "$monthly_manifest"
+            put "monthly/$month/signals.db"   "$staging/signals.db"     application/octet-stream
+            put "monthly/$month/manifest.txt" "$monthly_manifest"       text/plain
           fi
 
       # Save the archive last, so a cache-service hiccup can never block a
