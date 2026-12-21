@@ -235,7 +235,7 @@ python cleanup_db.py data/signals.db --apply
 
 关键点：
 - **数据库持久化**：用 `actions/cache` 按日期滚动缓存 `data/signals.db` 和 `data/images`，每天只处理新增事件，历史档案不丢、LLM 成本可控。restore 与 save 拆成两步（`cache/restore` + `cache/save`），保存前先跑 `scripts/verify_archive.py` 校验归档，部署失败也照常保存；`purge`（空库重建）同样走校验并在 pipeline 跑完后保存新快照，否则下一次又会把旧缓存恢复回来。
-- **异地备份（R2）**：每日构建把快照推到 Cloudflare R2 的 `signal-desk-backups`（`daily/` 前缀），与 GitHub cache 完全解耦——cache 会被覆盖、会过期，R2 上的那份才是"昨天坏了能回滚一天"的凭据。`scripts/verify_restore.py` 会把备份真的下载回来校验表结构，不只比对文件存在。`r2-maintenance.yml` 只手动触发，负责声明 `daily/` 的三十天过期规则并打印桶里实际有哪些对象（`monthly/` 无过期规则，长期保留）。
+- **异地备份（R2）**：每日构建把快照推到 Cloudflare R2 的 `signal-desk-backups`（`daily/` 前缀），与 GitHub cache 完全解耦——cache 会被覆盖、会过期，R2 上的那份才是"昨天坏了能回滚一天"的凭据。`scripts/verify_restore.py` 会把备份真的下载回来校验表结构，不只比对文件存在。`r2-maintenance.yml` 只手动触发，负责声明 `daily/` 的三十天过期规则并打印桶里实际有哪些对象（`monthly/` 无过期规则，长期保留）。`monthly/` 只存 `signals.db` 与配套 manifest（manifest 里不含 `images_*`，并写明 `images_archived=no`）：月度快照回答的是"某个覆盖缺口从哪个月开始"，这部分信息全在库里，而图片包每天都是同样几百 MB，写进永不回收的 `monthly/` 会让它成为桶里唯一无上限增长的部分。
 - **先跑门禁测试**：`python -m unittest discover -s tests`（279 项），实体词表、来源白名单、外键级联、清理计划、URL 规范化、清缓存降级、证据可追溯任何一处回归都会在部署前失败。
 - **构建前对账**：`cleanup_db.py --apply` 幂等执行，干净库不写任何东西；失败只告警不阻断，渲染期门禁仍然兜底。
 - **图片不重复抓**：`fetch_images` 只处理 `image_path == ""` 的事件。
