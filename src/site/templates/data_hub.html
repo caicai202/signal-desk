@@ -32,10 +32,10 @@
 <a href="/data/coverage/" style="border-top:2px solid var(--ink);padding-top:12px;display:block">
 <div class="kicker">Coverage velocity</div>
 <div style="font-family:'Newsreader',serif;font-size:34px;font-weight:600;line-height:1.1;margin:6px 0 4px">{{ coverage.total_companies }}</div>
-<p style="font-size:12px;color:var(--muted);margin:0 0 10px">companies with a track record, ranked by dispatches in the last 30 days</p>
+<p style="font-size:12px;color:var(--muted);margin:0 0 10px">{% if coverage.baseline_ok %}companies with a track record, ranked by dispatches in the last 30 days{% else %}companies with a track record, ranked by dispatches in the last 30 days (no comparable prior window yet — the archive starts {{ coverage.archive_start_label }}){% endif %}</p>
 <div class="table-scroll"><table class="data-table">
-{% for r in coverage.rising[:4] %}
-<tr><td><strong>{{ r.entity.name }}</strong></td><td class="n">{{ r.previous }} → {{ r.recent }}</td></tr>
+{% for r in coverage.headline[:4] %}
+<tr><td><strong>{{ r.entity.name }}</strong></td><td class="n">{% if coverage.baseline_ok %}{{ r.previous }} → {{ r.recent }}{% else %}{{ r.recent }}{% endif %}</td></tr>
 {% endfor %}
 </table></div>
 <p style="font-size:11px;color:var(--link);font-weight:600;margin:10px 0 0">Full ranking and movers →</p>

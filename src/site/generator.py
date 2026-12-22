@@ -342,6 +342,14 @@ def sitemap_priority(path: str) -> str:
 #     its own — but they no longer compete for crawl budget.
 MIN_HUB_WORDS = 250
 
+# How many days of the *prior* 30-day window must actually have been collected
+# before "last 30 days vs the 30 before" is printed at all. Below this the prior
+# count is zero because the archive did not exist yet, and a comparison against
+# nothing renders as growth. 20 of 30 days is the point where the prior window
+# is mostly real; the exact number matters less than the fact that it is stated
+# and cannot be inherited accidentally from a young archive.
+MIN_BASELINE_DAYS = 20
+
 # Where the brand assets the site publishes actually live. A module constant so
 # the build can be pointed at an empty directory in tests: the "logo is missing"
 # path has to be exercised, and deleting the real asset to do it is not a test.
@@ -516,11 +524,30 @@ def _coverage_context(events, entities, events_by_entity, now_naive) -> dict:
 
     The interesting number is not volume but change — a company going from 2 to
     9 dispatches in a month is the story before the story.
+
+    Change is only worth printing when the prior window was actually collected.
+    The archive is younger than 60 days for its first two months, and during
+    that stretch every company's prior count is zero because nothing had been
+    collected yet — not because nothing had been published. Rendering that as
+    "0 → N (+N)" turns the archive's own startup ramp into a growth chart, and
+    it makes "nothing has dropped off yet" a statement that cannot be false:
+    the cooling list requires a non-zero prior count, so an empty cooling list
+    is guaranteed rather than observed. So the comparison is withheld until the
+    prior window is mostly covered, and only the measurable quantity — volume in
+    the last 30 days — is shown until then.
     """
     from datetime import timedelta
 
     start_recent = now_naive - timedelta(days=30)
     start_prev = now_naive - timedelta(days=60)
+
+    dated_all = [d for e in events if e.published for d in [_naive(e.published)] if d]
+    archive_start = min(dated_all) if dated_all else None
+    if archive_start is None:
+        prev_covered = 0
+    else:
+        prev_covered = max(0, (start_recent - max(archive_start, start_prev)).days)
+    baseline_ok = prev_covered >= MIN_BASELINE_DAYS
 
     rows = []
     for ent in entities:
@@ -536,15 +563,32 @@ def _coverage_context(events, entities, events_by_entity, now_naive) -> dict:
             "recent": recent,
             "previous": previous,
             "total": len(dated),
-            "delta": recent - previous,
+            "delta": (recent - previous) if baseline_ok else None,
             "last": max(dated),
         })
 
     rows.sort(key=lambda r: (-r["recent"], -r["total"]))
-    rising = sorted([r for r in rows if r["delta"] > 0], key=lambda r: -r["delta"])[:6]
-    cooling = sorted([r for r in rows if r["delta"] < 0 and r["previous"] > 0], key=lambda r: r["delta"])[:6]
-    return {"rows": rows[:20], "rising": rising, "cooling": cooling,
-            "total_companies": len(rows)}
+    if baseline_ok:
+        rising = sorted([r for r in rows if r["delta"] and r["delta"] > 0], key=lambda r: -r["delta"])[:6]
+        cooling = sorted([r for r in rows if r["delta"] and r["delta"] < 0 and r["previous"] > 0], key=lambda r: r["delta"])[:6]
+        headline = rising
+    else:
+        rising = []
+        cooling = []
+        headline = rows[:6]
+
+    return {
+        "rows": rows[:20],
+        "rising": rising,
+        "cooling": cooling,
+        "headline": headline,
+        "baseline_ok": baseline_ok,
+        "prev_covered": prev_covered,
+        "total_companies": len(rows),
+        "recent_label": f"{start_recent.strftime('%b %d')}\u2013{now_naive.strftime('%b %d')}",
+        "prev_label": f"{start_prev.strftime('%b %d')}\u2013{start_recent.strftime('%b %d')}",
+        "archive_start_label": archive_start.strftime("%b %d, %Y") if archive_start else "",
+    }
 
 
 class SiteGenerator:
