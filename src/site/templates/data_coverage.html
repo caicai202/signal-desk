@@ -6,7 +6,7 @@
 
 <div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:24px">
 <div class="kicker"><a href="/data/" style="color:var(--accent)">Data</a> &nbsp;/&nbsp; Coverage</div>
-<h1 style="margin-top:8px">Who is gaining attention</h1>
+<h1 style="margin-top:8px">{% if coverage.baseline_ok %}Who is gaining attention{% else %}Who is getting covered{% endif %}</h1>
 <p class="lede">Volume says who is loud.{% if coverage.baseline_ok %} Change says who is becoming important. This table compares dispatches per company in the last 30 days with the 30 before it.{% else %} Change needs two windows to compare, and this archive only has one: the earliest retained record is {{ coverage.archive_start_label }}, so {{ coverage.prev_covered }} of the 30 days before the last month were never collected. Until they are, this page shows volume only — the counts below are what is in the archive, not a rate of change.{% endif %}</p>
 </div>
 

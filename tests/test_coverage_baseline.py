@@ -158,6 +158,8 @@ class TestCoveragePageRendersNoFakeArrow(unittest.TestCase):
         for name, html in pages.items():
             self.assertNotIn("0 → ", html, f"{name} still prints a zero-baseline arrow")
         self.assertIn("Busiest in the last 30 days", pages["coverage"])
+        self.assertIn("Who is getting covered", pages["coverage"])
+        self.assertNotIn("Who is gaining attention", pages["coverage"])
         self.assertIn("Not measurable yet", pages["coverage"])
         self.assertIn("n/a", pages["coverage"])
         self.assertIn("days collected", pages["coverage"])
@@ -169,6 +171,7 @@ class TestCoveragePageRendersNoFakeArrow(unittest.TestCase):
         pages = self._build([1, 2, 75, 80])
         self.assertIn(" → ", pages["coverage"])
         self.assertIn("Accelerating", pages["coverage"])
+        self.assertIn("Who is gaining attention", pages["coverage"])
 
 
 if __name__ == "__main__":
