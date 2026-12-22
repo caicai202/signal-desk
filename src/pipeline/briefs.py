@@ -326,6 +326,26 @@ def _digits(token: str) -> str:
     return re.sub(r"[^\d.]", "", token).strip(".")
 
 
+def figure_corpus(events) -> str:
+    """Every dispatch behind a page, as publisher text, for the figure check.
+
+    Deliberately not the prompt lines: the prompt carries the 40 newest events,
+    and a figure backed by the 60th is still sourced. Calling it stray because it
+    fell outside the prompt window is a false alarm, and a false alarm repeated
+    every run is how a real one gets ignored.
+
+    Publisher text only — `editor_note` / `so_what` are written by this project,
+    so a number that appears solely there is our own claim, not a citation.
+    """
+    rows = []
+    for ev in events:
+        outlet = (ev.source_name or "unattributed").strip()
+        title = ev.title or ""
+        summary = ev.summary or ""
+        rows.append(f"- {outlet}: {title}" + (f" — {summary}" if summary else ""))
+    return "\n".join(rows)
+
+
 def untraced_figures(body: str, corpus: str) -> list[str]:
     """Figures in `body` whose digits appear nowhere in `corpus`."""
     haystack = _digits(corpus or "")
@@ -526,7 +546,13 @@ class BriefGenerator:
             # Report, do not gate: a figure missing from the source text is worth
             # a human look, but arithmetic on two cited numbers also lands here,
             # and dropping a finished dossier over it would lose real analysis.
-            stray = untraced_figures(body, "\n".join(lines))
+            #
+            # The corpus is every dispatch behind the page, not the 40 newest that
+            # the prompt carries: a figure backed by an older dispatch is sourced,
+            # and calling it stray because it fell outside the prompt window is a
+            # false alarm that teaches people to ignore this line. Publisher text
+            # again — our own editorial lines are not sources either.
+            stray = untraced_figures(body, figure_corpus(evs_sorted))
             if stray:
                 result[f"{ent.key}:figures"] = ", ".join(stray[:4])
 

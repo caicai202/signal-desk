@@ -9,11 +9,12 @@ same bucket as an invention — but it puts both in the run report.
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.pipeline.briefs import untraced_figures  # noqa: E402
+from src.pipeline.briefs import figure_corpus, untraced_figures  # noqa: E402
 from src.pipeline.health import evaluate, format_line  # noqa: E402
 
 
@@ -40,6 +41,40 @@ class TestFigureTrace(unittest.TestCase):
         corpus = "- 2026-12-03 · TechCrunch: Eight events"
         body = "On December 3, 2026, the archive carried 8 events."
         self.assertEqual(untraced_figures(body, corpus), [])
+
+
+class TestFigureCorpus(unittest.TestCase):
+    """What counts as "the sources" — the window bug and the self-citation bug."""
+
+    def _ev(self, title, summary="", note=""):
+        return SimpleNamespace(title=title, summary=summary,
+                               editor_note=note, so_what=note,
+                               source_name="TechCrunch AI")
+
+    def test_a_dispatch_outside_the_prompt_window_still_counts(self):
+        """The $50B case: 82 dispatches, the one carrying the number is 60th.
+
+        The prompt feeds the 40 newest, so checking against those lines alone
+        flagged a figure that the record does support. Every dispatch counts.
+        """
+        events = [self._ev(f"OpenAI capacity note {i}", "Capacity planning.") for i in range(59)]
+        events.append(self._ev("OpenAI's annualized revenue reportedly hovers at $50B",
+                               "Annualized revenue reportedly reached roughly $50 billion."))
+        body = "OpenAI is now a $50B-revenue company."
+        corpus = figure_corpus(events)
+        self.assertIn("$50 billion", corpus)
+        self.assertEqual(untraced_figures(body, corpus), [])
+
+    def test_our_own_editorial_line_is_left_out_of_the_corpus(self):
+        """The $500B case: the number existed only in our summary, not the feed."""
+        events = [self._ev("OpenAI's annualized revenue reportedly hovers at $50B",
+                           "Annualized revenue reportedly reached roughly $50 billion.",
+                           "Flat quarters at $50B mean its $500B valuation depends on ads.")]
+        corpus = figure_corpus(events)
+        self.assertIn("$50 billion", corpus)
+        self.assertNotIn("500", corpus)
+        stray = untraced_figures("OpenAI carries a $500B valuation.", corpus)
+        self.assertEqual(stray, ["$500"])
 
 
 class TestRunHealth(unittest.TestCase):

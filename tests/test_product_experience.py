@@ -41,7 +41,16 @@ from src.storage import Brief, Database, Entity, Event, EventEntity
 
 
 def _ev(event_id: str, title: str, note: str = "") -> SimpleNamespace:
-    return SimpleNamespace(id=event_id, title=title, editor_note=note, so_what=note)
+    """A dispatch whose text is `note`.
+
+    `summary` is the publisher's own text and the only thing the ledger may cite;
+    `editor_note` / `so_what` are this project's writing and are passed too, so a
+    test that leaves a number only in `note` still exercises the publisher path
+    while a test that wants to prove the editorial path is ignored sets them
+    explicitly.
+    """
+    return SimpleNamespace(id=event_id, title=title, summary=note,
+                           editor_note=note, so_what=note)
 
 
 class TestFigureLedger(unittest.TestCase):
@@ -60,6 +69,24 @@ class TestFigureLedger(unittest.TestCase):
         self.assertEqual([r["event"].id for r in rows], ["huang"])
         self.assertEqual(unlocated, [])
         self.assertEqual(cited, {"huang"})
+
+    def test_our_own_editorial_line_is_not_a_source(self):
+        """The OpenAI case: "$500B valuation" was printed nowhere by a publisher;
+        it existed only in our summary of the $50B-revenue dispatch, and the
+        ledger cited that dispatch as "Reported by" — the page quoting itself."""
+        events = [
+            SimpleNamespace(
+                id="tc", title="OpenAI's annualized revenue reportedly hovers at $50B",
+                summary="Revenue reportedly reached roughly $50 billion, per TechCrunch.",
+                editor_note="Flat quarters at $50B mean its $500B valuation depends on ads.",
+                so_what="Flat quarters at $50B mean its $500B valuation depends on ads.",
+            ),
+        ]
+        body = ("OpenAI is a $50B-revenue company carrying a $500B valuation.")
+        rows, unlocated, _ = _figure_ledger(body, events)
+        self.assertEqual([r["figure"] for r in rows], ["$50"])
+        self.assertEqual([r["event"].id for r in rows], ["tc"])
+        self.assertEqual(unlocated, ["$500"])
 
     def test_digits_without_context_are_not_provenance(self):
         events = [_ev("a", "Nvidia capacity plans"), _ev("b", "Chip policy note")]
@@ -199,7 +226,8 @@ class ProductFixture(unittest.TestCase):
             events = [
                 Event(id="e1", title="Nvidia chips face new export controls",
                       url="https://www.reuters.com/2026/12/01/e1/",
-                      summary="The Commerce Department tightened rules on advanced GPUs.",
+                      summary=("The Commerce Department tightened rules on advanced GPUs; "
+                               "Nvidia's China run rate sits near $17B."),
                       so_what="Nvidia's China run rate of roughly $17B stays contingent.",
                       source_name="Reuters", category="tech",
                       published=now, status="published"),
