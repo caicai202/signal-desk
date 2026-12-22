@@ -178,14 +178,14 @@
 </div>
 <div>
 <div class="kicker" style="margin-bottom:6px">Coverage velocity, last 30 days</div>
-{% for r in coverage.rising[:4] %}
+{% for r in coverage.headline[:4] %}
 <a href="{{ entity_path(r.entity) }}" style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line2);font-size:12.5px">
 <span style="font-weight:600">{{ r.entity.name }}</span>
-<span style="color:var(--muted);font-size:11px">{{ r.previous }} → {{ r.recent }} dispatches</span>
+<span style="color:var(--muted);font-size:11px">{% if coverage.baseline_ok %}{{ r.previous }} → {{ r.recent }} dispatches{% else %}{{ r.recent }} dispatches{% endif %}</span>
 </a>
 {% endfor %}
-{% if not coverage.rising %}<p style="font-size:11.5px;color:var(--muted);margin:6px 0 0">Not enough history yet.</p>{% endif %}
-<p style="font-size:11.5px;color:var(--muted);margin:8px 0 0">Who is gaining attention, not just who is loud. <a href="/data/coverage/" style="color:var(--link);font-weight:600">Full table →</a></p>
+{% if not coverage.headline %}<p style="font-size:11.5px;color:var(--muted);margin:6px 0 0">Not enough history yet.</p>{% endif %}
+<p style="font-size:11.5px;color:var(--muted);margin:8px 0 0">Most dispatches in the last 30 days{% if coverage.baseline_ok %}, and who is gaining attention{% endif %}. <a href="/data/coverage/" style="color:var(--link);font-weight:600">Full table →</a></p>
 </div>
 </div>
 
