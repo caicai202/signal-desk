@@ -1658,8 +1658,15 @@ def _figure_ledger(body: str, events: list) -> tuple[list[dict], list[str], set[
     """
     from ..pipeline.briefs import FIGURE_RE
 
+    # Publisher text only — headline plus the feed's own summary, both written
+    # by the outlet. `editor_note` and `so_what` are written by this project, so
+    # a number that appears only there is our own claim; citing a dispatch for
+    # it makes the page quote itself as its source. The OpenAI deep dive hit
+    # exactly that loop: no publisher printed "$500B valuation", our own summary
+    # of the $50B-revenue dispatch did, and the ledger still pointed the reader
+    # at TechCrunch and called it "Reported by".
     texts = [
-        f"{ev.title or ''} {ev.editor_note or ev.so_what or ''}" for ev in events
+        f"{ev.title or ''} {ev.summary or ''}" for ev in events
     ]
     lowered = [t.lower() for t in texts]
     rows: list[dict] = []
