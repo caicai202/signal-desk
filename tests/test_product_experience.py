@@ -282,7 +282,7 @@ class TestDeepDiveEvidence(ProductFixture):
 
     def test_every_figure_row_links_a_dispatch_and_its_original(self):
         page = self.read("briefs/nvidia.html")
-        table = page[page.index("Numbers in this analysis"):]
+        table = page[page.index("Numbers in this deep dive"):]
         table = table[:table.index("</table>")]
         self.assertIn("$17", table)
         self.assertIn('href="/events/e1"', table)
@@ -413,7 +413,7 @@ class TestCorrections(ProductFixture):
 
     def test_a_single_unlocated_figure_is_reported_in_the_singular(self):
         page = self.read("briefs/nvidia.html")
-        self.assertIn("could not be located in the record and is listed", page)
+        self.assertIn("could not be located in the archive and is listed", page)
 
     def test_the_corrections_page_href_escapes_its_query_separators(self):
         """The generic link is injected with `|safe`, so it skips autoescaping.

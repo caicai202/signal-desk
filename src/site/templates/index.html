@@ -14,7 +14,7 @@
 <div class="kicker-plain">{{ updated }}</div>
 <h1 style="margin-top:6px">{{ site.positioning or site.tagline }}</h1>
 <p class="lede" style="margin:8px 0 0">{{ site.description }}</p>
-<div class="statline"><b>{{ total }}</b> events in the archive &nbsp;·&nbsp; <b>{{ this_week }}</b> filed this week &nbsp;·&nbsp; <a href="/data/" style="color:var(--link);font-weight:600">see the numbers →</a></div>
+<div class="statline"><b>{{ total }}</b> dispatches in the archive &nbsp;·&nbsp; <b>{{ this_week }}</b> filed this week &nbsp;·&nbsp; <a href="/data/" style="color:var(--link);font-weight:600">see the numbers →</a></div>
 </div>
 
 {# 1. The argument. Deep dives are the reason the site exists, so they come first. #}
@@ -82,7 +82,7 @@
 {% for row in topic_rows %}<button class="filter-btn" data-cat="{{ row.slug }}">{{ row.label }} <span style="color:var(--muted)">{{ row.primary }}</span></button>
 {% endfor %}
 </div>
-<p style="font-size:10.5px;color:var(--muted);margin:0 0 16px">Topics are assigned from the story itself, not from the feed it arrived on. Counts are events, so they sum to the {{ total }} in the archive.</p>
+<p style="font-size:10.5px;color:var(--muted);margin:0 0 16px">Topics are assigned from the story itself, not from the feed it arrived on. Counts are dispatches, so they sum to the {{ total }} in the archive.</p>
 
 <div class="home-grid" id="feedWrap">
 <div id="feed">
@@ -109,7 +109,7 @@
 <p id="noResults" style="display:none;color:var(--muted);padding:24px 0">Nothing matches that.</p>
 <div style="border-top:1px solid var(--ink);margin-top:18px;padding-top:12px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:baseline">
 <a href="/latest/" style="color:var(--link);font-weight:600;font-size:13px">Every dispatch, newest first →</a>
-<span style="font-size:11px;color:var(--muted)">Full chronology, {{ total }} events since the archive began</span>
+<span style="font-size:11px;color:var(--muted)">Full chronology, {{ total }} dispatches since the archive began</span>
 </div>
 </div>
 
@@ -138,7 +138,7 @@
 
 <div class="side-block">
 <div class="kicker-plain" style="margin-bottom:6px">About Signal Desk</div>
-<p style="font-size:11.5px;color:var(--ink2);margin:0;line-height:1.6">Signal Desk tracks the business of AI: who raised, who shipped, who moved, and what policy changed — each event dated, sourced and filed under the companies and topics behind it. Deep dives are written from that record, not from wire copy.</p>
+<p style="font-size:11.5px;color:var(--ink2);margin:0;line-height:1.6">Signal Desk tracks the business of AI: who raised, who shipped, who moved, and what policy changed — each dispatch dated, sourced and filed under the companies and topics behind it. Deep dives are written from that archive, not from wire copy.</p>
 <p style="font-size:10.5px;color:var(--muted);margin:9px 0 0">Rebuilt every day. <a href="/methodology/" style="color:var(--link)">How it is built →</a> &nbsp;·&nbsp; <a href="/about/" style="color:var(--link)">About →</a></p>
 </div>
 </div>

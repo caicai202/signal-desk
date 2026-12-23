@@ -44,7 +44,7 @@
 <div class="rule" style="margin:30px 0"></div>
 <div class="kicker" style="margin-bottom:8px">Full ranking</div>
 <div class="table-scroll"><table class="data-table">
-<tr><th>Company</th><th style="text-align:right">Last 30d<br><span style="font-weight:400;color:var(--muted);font-size:10.5px">{{ coverage.recent_label }}</span></th><th style="text-align:right">Prior 30d<br><span style="font-weight:400;color:var(--muted);font-size:10.5px">{{ coverage.prev_label }}{% if not coverage.baseline_ok %} · {{ coverage.prev_covered }}/30 days collected{% endif %}</span></th><th style="text-align:right">Change</th><th style="text-align:right">All events</th><th>Last dispatch</th></tr>
+<tr><th>Company</th><th style="text-align:right">Last 30d<br><span style="font-weight:400;color:var(--muted);font-size:10.5px">{{ coverage.recent_label }}</span></th><th style="text-align:right">Prior 30d<br><span style="font-weight:400;color:var(--muted);font-size:10.5px">{{ coverage.prev_label }}{% if not coverage.baseline_ok %} · {{ coverage.prev_covered }}/30 days collected{% endif %}</span></th><th style="text-align:right">Change</th><th style="text-align:right">All dispatches</th><th>Last dispatch</th></tr>
 {% for r in coverage.rows %}
 <tr>
 <td><a href="{{ entity_path(r.entity) }}"><strong>{{ r.entity.name }}</strong></a></td>

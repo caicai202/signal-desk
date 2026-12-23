@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Latest AI industry dispatches — {{ site.name }}{% endblock %}
-{% block description %}Search and filter every published event in the Signal Desk archive by keyword, content topic, company and date.{% endblock %}
+{% block description %}Search and filter every published dispatch in the Signal Desk archive by keyword, content topic, company and date.{% endblock %}
 {% block og_title %}Latest AI industry dispatches — {{ site.name }}{% endblock %}
 {% block content %}
 <style>
@@ -29,7 +29,7 @@
   <div class="kicker">Archive explorer</div>
   <h1 style="margin-top:8px">Find a dispatch</h1>
   <p class="lede">Search the full published archive by headline, summary, company or content topic. Combine filters and share the URL to return to the same view.</p>
-  <div class="statline" style="font-size:11.5px;color:var(--muted);margin-top:10px">The index loads separately from this page; filters count published event pages, not database rows.</div>
+  <div class="statline" style="font-size:11.5px;color:var(--muted);margin-top:10px">The index loads separately from this page; filters count published dispatch pages, not database rows.</div>
 </div>
 
 <section id="archiveExplorer" data-index-url="/search-index.json" aria-busy="true">
@@ -50,13 +50,13 @@
   </section>
   <section id="archiveError" class="archive-error" hidden>
     <h2>The archive index could not be loaded.</h2>
-    <p>The full-archive search is unavailable right now. This page does not silently fall back to filtering only the events visible in its HTML.</p>
+    <p>The full-archive search is unavailable right now. This page does not silently fall back to filtering only the dispatches visible in its HTML.</p>
     <div class="archive-actions"><button type="button" id="archiveRetry">Try again</button></div>
   </section>
 </section>
 <noscript>
   <div class="archive-nojs">
-    <p>JavaScript is required for interactive search. The full published event list is available here:</p>
+    <p>JavaScript is required for interactive search. The full published dispatch list is available here:</p>
     {% for ev in events %}
     <article class="archive-result"><div class="byline">{{ ev.source_name }} · {{ ev.published|date }}</div><h3><a href="{{ page_url('events', ev.id) }}">{{ ev.title }}</a></h3></article>
     {% else %}
@@ -215,7 +215,7 @@
       }
       results.appendChild(article);
     });
-    status.textContent='Showing '+found.length+' of '+rows.length+' indexed events · Filter + sort '+filterAndSortMs.toFixed(2)+' ms';
+    status.textContent='Showing '+found.length+' of '+rows.length+' indexed dispatches · Filter + sort '+filterAndSortMs.toFixed(2)+' ms';
     status.dataset.filterAndSortMs=filterAndSortMs.toFixed(2);
     empty.hidden=found.length!==0;
     error.hidden=true;

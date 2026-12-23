@@ -23,7 +23,7 @@ STATIC_PAGES = {
         "path": "/about/",
         "title": "About Signal Desk",
         "kicker": "About",
-        "lede": "Signal Desk is a searchable record of business events in the AI industry: financings, launches, executive moves, chip policy and the deals behind them.",
+        "lede": "Signal Desk is a searchable archive of business dispatches in the AI industry: financings, launches, executive moves, chip policy and the deals behind them.",
         "sections": [
             {"heading": "What we publish", "paragraphs": [
                 "Each dispatch is one discrete event, a link to the publisher that reported it, and a one-line editorial note explaining what is actually at stake. We do not republish articles. Headlines are collected from a fixed set of thirty-odd business and technology publishers, checked against a source-quality gate, and deduplicated by story rather than by URL.",
@@ -139,6 +139,7 @@ STATIC_PAGES = {
         "lede": "Where the events come from, what we filter out, how the analysis is written, and what we get wrong.",
         "sections": [
             {"heading": "Sources", "paragraphs": [
+                "A dispatch is one item in the archive. The data layer and build logs use the term “event” for that same unit. Reader-facing page counts use “dispatch” instead.",
                 "Events are collected from a fixed list of thirty-odd business and technology publishers, plus targeted searches of aggregated news feeds. The list lives in the repository and changes by pull request, not by whim. Every dispatch links to the publisher that reported it — we do not republish their articles, and a dispatch that only repeats a headline without adding anything is not published at all.",
                 "Aggregated feeds contain a long tail of rewritten press releases and content farms. A source-quality gate checks each item against a publisher allow-list and a block-list before it can enter the archive; anything whose publisher cannot be resolved is held rather than waved through.",
             ]},
@@ -280,6 +281,29 @@ LISTING_LEDE = {
         "Israel, Beijing. These are entities, not the content topics counted on "
         "the home page and in Trends: a story carries one content topic, but it "
         "can sit in several dossiers."
+    ),
+}
+
+# The meta description of a directory page. Without one, every directory shipped
+# the site description verbatim, which made /companies/ and /topics/ duplicates
+# in a search result. Written per directory, from what the directory actually
+# holds; `products` is deliberately absent and keeps the site description,
+# because those pages are only emitted when product dossiers are enabled.
+LISTING_DESCRIPTION = {
+    "companies": (
+        "Companies in the Signal Desk archive: the AI businesses with enough "
+        "dispatches to hold a dossier of their own — funding, launches, people "
+        "and policy, each dispatch dated and sourced."
+    ),
+    "people": (
+        "People in the Signal Desk archive: executives, researchers and "
+        "officials whose moves it follows. A dossier opens once there are "
+        "enough dispatches to fill one."
+    ),
+    "topics": (
+        "Topic dossiers: entity-level pages that collect every dispatch filed "
+        "under one topic — GPU, Israel, Beijing. These are entities, not the "
+        "content topics counted on the home page and in Trends."
     ),
 }
 
@@ -1197,6 +1221,7 @@ class SiteGenerator:
                 **base_ctx,
                 "title": KIND_LABELS[folder],
                 "lede": LISTING_LEDE.get(folder, ""),
+                "listing_description": LISTING_DESCRIPTION.get(folder, ""),
                 "entities": [e for e in entities if e.kind == kind and has_page(e.id)],
                 "directories": [d for d in directory_links if d["path"] != f"/{folder}/"],
             })

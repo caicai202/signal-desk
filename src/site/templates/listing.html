@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} — {{ site.name }}{% endblock %}
+{# Directory pages are otherwise identical, so the sentence that separates them
+   for a search engine lives in LISTING_DESCRIPTION and arrives as
+   `listing_description`; without a key the page keeps the site description. #}
+{% block description %}{{ listing_description|default(site.description, true) }}{% endblock %}
 {% block content %}
 <div class="kicker">Directory</div>
 <h1 class="entity-title" style="margin:10px 0 28px">{{ title }}</h1>
