@@ -413,7 +413,9 @@ class TestCorrections(ProductFixture):
 
     def test_a_single_unlocated_figure_is_reported_in_the_singular(self):
         page = self.read("briefs/nvidia.html")
-        self.assertIn("could not be located in the archive and is listed", page)
+        self.assertIn("could not be located in this dossier's dispatches and is listed", page)
+        # the sentence stops at the dossier: the page did not search the corpus
+        self.assertNotIn("could not be located in the archive", page)
 
     def test_the_corrections_page_href_escapes_its_query_separators(self):
         """The generic link is injected with `|safe`, so it skips autoescaping.

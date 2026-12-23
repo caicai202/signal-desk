@@ -237,17 +237,21 @@ class TestReaderFacingUnit(NamingFixture):
 class TestArchiveAndRecord(NamingFixture):
     def test_archive_names_the_corpus_and_record_names_the_dossier(self):
         body = self.text("briefs/nvidia.html")
-        self.assertIn("the rest of the archive is on the full record", body)
+        self.assertIn("the remaining dispatches for this entity are on the full record",
+                      body)
+        self.assertNotIn("the rest of the archive is on the full record", body)
         self.assertNotIn("the rest of the record is on the full record", body)
         # the link the sentence promises is the dossier page
         self.assertIn('href="/companies/nvidia"', self.page("briefs/nvidia.html"))
 
     def test_an_unplaced_figure_is_still_reported_as_unplaced(self):
-        """The wording moved from `record` to `archive`; the judgement behind it
-        must not have moved with it."""
+        """The judgement is about the dispatches this dossier collects, not about
+        the corpus: the page never searched the archive, so it must not say so."""
         body = self.text("briefs/nvidia.html")
-        self.assertIn("could not be located in the archive", body)
-        self.assertIn("Not located in the archive:", body)
+        self.assertIn("could not be located in this dossier's dispatches", body)
+        self.assertIn("Not located in this dossier's dispatches:", body)
+        self.assertNotIn("located in the archive", body)
+        self.assertNotIn("traced to the archive", body)
         self.assertIn("42%", body)
         self.assertIn("as unverified rather than attributed to a dispatch", body)
 
@@ -256,7 +260,23 @@ class TestArchiveAndRecord(NamingFixture):
         had touched the ledger this pair would move."""
         body = self.text("briefs/nvidia.html")
         self.assertIn("1 of 2 figures trace to a dispatch listed below", body)
-        self.assertIn("1 could not be located in the archive", body)
+        self.assertIn("1 could not be located in this dossier's dispatches", body)
+
+    def test_no_figure_sentence_claims_a_search_wider_than_the_dossier(self):
+        """The all-unlocated branch needs a deep dive with no traceable figure at
+        all, which this fixture cannot produce, so the template is read directly.
+        Every figure-location sentence must stay inside the dossier's dispatches."""
+        src = (Path(__file__).resolve().parents[1]
+               / "src/site/templates/brief.html").read_text(encoding="utf-8")
+        self.assertIn("could not be located in this dossier's dispatches", src)
+        self.assertIn("No figure in this deep dive could be traced to this "
+                      "dossier's dispatches", src)
+        self.assertIn("Not located in this dossier's dispatches:", src)
+        self.assertIn("the remaining dispatches for this entity are on the", src)
+        for stale in ("located in the archive",
+                      "traced to the archive",
+                      "the rest of the archive is on the full record"):
+            self.assertNotIn(stale, src)
 
 
 class TestDeepDiveLegend(NamingFixture):
