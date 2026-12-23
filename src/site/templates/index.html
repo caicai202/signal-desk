@@ -29,7 +29,7 @@
 <div class="kicker-plain">{{ lead.name }}</div>
 <h2><a href="{{ page_url('briefs', lead.slug) }}">{{ lead.title }}</a></h2>
 <p class="verdict">{{ lead.verdict|truncate(260) }}</p>
-<div class="byline">Synthesized from {{ lead.count }} tracked events &nbsp;·&nbsp; <a href="{{ page_url('briefs', lead.slug) }}" style="color:var(--link);font-weight:600">Read the deep dive →</a></div>
+{# The count below is the dossier's tally, not the deep dive's own `brief.event_count`, so the sentence must not claim the page was synthesised from that many items. #}<div class="byline">{{ lead.count }} tracked developments &nbsp;·&nbsp; <a href="{{ page_url('briefs', lead.slug) }}" style="color:var(--link);font-weight:600">Read the deep dive →</a></div>
 </article>
 {% if analysis|length > 1 %}
 <div class="analysis-trio">
@@ -37,7 +37,7 @@
 <article>
 <div class="kicker-plain">{{ a.name }}</div>
 <h3><a href="{{ page_url('briefs', a.slug) }}">{{ a.title }}</a></h3>
-<p>{{ a.count }} events tracked</p>
+<p>{{ a.count }} developments tracked</p>
 </article>
 {% endfor %}
 </div>

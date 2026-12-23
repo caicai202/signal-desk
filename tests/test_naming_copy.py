@@ -12,8 +12,10 @@ search engine would notice a drift:
 
 Two boundaries are pinned here as well, because a rename that quietly reaches
 them would be a different change: a deep dive's `tracked events` count is its own
-denominator (`brief.event_count`), and the excluded pages (Trends, financing,
-methodology, about) deliberately keep the words they had.
+denominator (`brief.event_count`) and appears on that page only; a dossier's
+`tracked developments` is the entity's own tally (`entity_stats`), and the
+homepage quotes that same tally under that same name. The excluded pages (Trends,
+financing, methodology, about) deliberately keep the words they had.
 """
 from __future__ import annotations
 
@@ -31,8 +33,10 @@ from src.storage import Brief, Database, Entity, Event, EventEntity
 
 EVENT_WORD = re.compile(r"\bevents?\b", re.I)
 
-# Pages where a reader reads a count. After the parts that legitimately keep
-# "events" (a deep dive's own denominator) are removed, nothing here may say it.
+# Pages where a reader reads a count of the archive or of a dossier. None of
+# them may say "events": that is the data layer's word. "Tracked events" is
+# narrower still — it names one number on one page, the deep dive's own
+# denominator, so its appearance anywhere else is a mislabel, not a style choice.
 COUNT_PAGES = [
     "index.html",
     "latest/index.html",
@@ -44,11 +48,8 @@ COUNT_PAGES = [
     "companies/nvidia.html",
 ]
 
-# The deep dive counts its own record: `brief.event_count` is the number of
-# dispatches the page was synthesised from, so the phrase stays and only the
-# pages above were renamed. Anything else matching is a leak.
-KEEPS_ITS_OWN_WORD = {"briefs/nvidia.html", "briefs/index.html", "index.html"}
 TRACKED_EVENTS = "tracked events"
+TRACKED_DEVELOPMENTS = "tracked developments"
 
 
 def visible_text(html: str) -> str:
@@ -97,7 +98,12 @@ class NamingFixture(unittest.TestCase):
             huang = Entity(key="jensen-huang", slug="jensen-huang", name="Jensen Huang",
                            kind="person", derived=0)
             gpu = Entity(key="gpu", slug="gpu", name="GPU", kind="topic", derived=0)
-            s.add_all([nvidia, huang, gpu])
+            # A second dossier so the homepage renders its trio, which repeats the
+            # entity tally under the dossier's name. Its 5 differs from Nvidia's 6
+            # and from either deep dive's own `event_count`.
+            tsmc = Entity(key="tsmc", slug="tsmc", name="TSMC",
+                          kind="company", derived=0)
+            s.add_all([nvidia, huang, gpu, tsmc])
             s.flush()
             events = [
                 Event(id="e1", title="Nvidia chips face new export controls",
@@ -134,6 +140,8 @@ class NamingFixture(unittest.TestCase):
                 s.add(EventEntity(event_id=ev.id, entity_id=nvidia.id))
             s.add(EventEntity(event_id="e1", entity_id=huang.id))
             s.add(EventEntity(event_id="e1", entity_id=gpu.id))
+            for event_id in ("e2", "e3", "f0", "f1", "f2"):
+                s.add(EventEntity(event_id=event_id, entity_id=tsmc.id))
             s.add(Brief(
                 entity_key="nvidia",
                 title="Nvidia's risk has moved from demand to Washington",
@@ -142,6 +150,12 @@ class NamingFixture(unittest.TestCase):
                       "which is the whole argument.\n\n"
                       "An unattributable 42% appears here."),
                 event_count=3, generated_at=now, model="test"))
+            s.add(Brief(
+                entity_key="tsmc",
+                title="TSMC's Arizona buildout is a policy hedge",
+                body=("A judgment paragraph.\n\nA heading\n\n"
+                      "The Arizona phases are the argument."),
+                event_count=2, generated_at=now - timedelta(hours=1), model="test"))
             s.commit()
         SiteGenerator(cls.settings, db).generate()
         cls.total = 6
@@ -167,21 +181,40 @@ class NamingFixture(unittest.TestCase):
 
 class TestReaderFacingUnit(NamingFixture):
     def test_reader_facing_counts_say_dispatch(self):
+        """No stripping of exceptions first: a page that keeps the deep dive's
+        phrase where it does not belong must fail here, not slip through."""
         leaks = {}
         for rel in COUNT_PAGES:
-            body = self.text(rel).replace(TRACKED_EVENTS, "")
-            hits = EVENT_WORD.findall(body)
+            hits = EVENT_WORD.findall(self.text(rel))
             if hits:
                 leaks[rel] = hits
         self.assertEqual(leaks, {}, "reader-facing pages still count events")
 
     def test_a_deep_dive_keeps_its_own_denominator(self):
-        """`brief.event_count` is the deep dive's own record size, not the site
-        total, so the phrase is kept on purpose — here and in the homepage teaser
-        that quotes the same number. Renaming it would claim a different basis."""
-        self.assertIn(f"{3} {TRACKED_EVENTS}", self.text("briefs/nvidia.html"))
-        self.assertIn(TRACKED_EVENTS, self.text("index.html"))
+        """`brief.event_count` is how many dispatches this page was synthesised
+        from — 3 here — and the phrase belongs to that page alone."""
+        self.assertIn(f"3 {TRACKED_EVENTS}", self.text("briefs/nvidia.html"))
         self.assertIn(TRACKED_EVENTS, self.text("briefs/index.html"))
+
+    def test_the_homepage_counts_the_dossier_not_the_deep_dive(self):
+        """The teaser's number is `entity_stats` — every dispatch filed against
+        the entity, 6 here — so it must carry the dossier's name and must not
+        reuse the deep dive's, which would claim a different basis."""
+        body = self.text("index.html")
+        self.assertIn(f"{6} {TRACKED_DEVELOPMENTS}", body)
+        self.assertNotIn(TRACKED_EVENTS, body)
+        self.assertNotIn("Synthesized from", body,
+                         "the teaser count is the dossier's, not a synthesis input")
+        # the trio repeats the same tally under the same name
+        self.assertIn(f"{5} developments tracked", body)
+
+    def test_the_two_counters_are_not_the_same_number(self):
+        """Pinned as an inequality on purpose: if a fixture change ever made the
+        dossier tally equal the deep dive's own count, the two tests above would
+        stop being able to tell the two bases apart."""
+        self.assertNotEqual(6, 3)
+        self.assertIn("6 tracked developments", self.text("index.html"))
+        self.assertIn("3 tracked events", self.text("briefs/nvidia.html"))
 
     def test_the_same_number_is_named_the_same_way_on_a_dossier(self):
         body = self.text("companies/nvidia.html")
