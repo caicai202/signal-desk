@@ -19,6 +19,7 @@ not of the helper.
 """
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -35,6 +36,18 @@ def _entity(eid: int, name: str) -> Entity:
                  kind="company", derived=0)
     ent.id = eid
     return ent
+
+
+def _meta_description(html: str) -> str:
+    """The rendered `<meta name="description">`, i.e. what a search result shows.
+
+    Read from the generated HTML rather than the template: a conditional that
+    works in the template can still emit the wrong branch once the context is
+    filled in.
+    """
+    match = re.search(r'<meta name="description" content="([^"]*)"', html)
+    assert match is not None, "no meta description in the rendered page"
+    return match.group(1)
 
 
 def _event(eid: str, published: datetime) -> Event:
@@ -164,6 +177,16 @@ class TestCoveragePageRendersNoFakeArrow(unittest.TestCase):
         self.assertIn("n/a", pages["coverage"])
         self.assertIn("days collected", pages["coverage"])
 
+    def test_description_does_not_promise_a_comparison_below_the_baseline(self):
+        """The snippet in a search result must match what the page shows.
+
+        With no prior window the page prints volume only, so the description
+        may not advertise "against the previous 30".
+        """
+        desc = _meta_description(self._build([1, 3, 9])["coverage"])
+        self.assertNotIn("against the previous 30", desc)
+        self.assertIn("Volume only", desc)
+
     def test_mature_archive_still_shows_the_comparison(self):
         # Two in the last 30 days, one in the 30 before that, and a dispatch deep
         # enough in the archive (75 days) to cover the whole prior window: a real
@@ -172,6 +195,11 @@ class TestCoveragePageRendersNoFakeArrow(unittest.TestCase):
         self.assertIn(" → ", pages["coverage"])
         self.assertIn("Accelerating", pages["coverage"])
         self.assertIn("Who is gaining attention", pages["coverage"])
+
+    def test_description_states_the_comparison_once_the_baseline_exists(self):
+        desc = _meta_description(self._build([1, 2, 75, 80])["coverage"])
+        self.assertIn("against the previous 30", desc)
+        self.assertNotIn("Volume only", desc)
 
 
 if __name__ == "__main__":
