@@ -6,7 +6,7 @@
 <div style="border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:26px">
 <div class="kicker">Data</div>
 <h1 style="margin-top:8px">The numbers behind the coverage</h1>
-<p class="lede">Two things a headline feed cannot tell you: how the money is actually trending, and which companies are gaining or losing attention. Both are counted from the {{ total }} events in this archive on every build.</p>
+<p class="lede">Two things a headline feed cannot tell you: how the money is actually trending, and which companies are gaining or losing attention. Both are counted from the {{ total }} dispatches in this archive on every build.</p>
 </div>
 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px">
@@ -45,7 +45,7 @@
 <div class="rule" style="margin:36px 0"></div>
 <div class="kicker" style="margin-bottom:10px">Where the dispatches come from</div>
 <div class="table-scroll"><table class="data-table">
-<tr><th>Publisher</th><th style="text-align:right">Events</th></tr>
+<tr><th>Publisher</th><th style="text-align:right">Dispatches</th></tr>
 {% for source,count in source_counts %}
 <tr><td>{{ source }}</td><td class="n">{{ count }}</td></tr>
 {% endfor %}
@@ -69,7 +69,7 @@
 {% if not topic_rows %}<tr><td colspan="5">No dispatches yet.</td></tr>{% endif %}
 </table>
 </div>
-<p style="font-size:10.5px;color:var(--muted);margin:8px 0 0;max-width:760px">Primary counts sum to {{ taxonomy_stats.events }}. {{ taxonomy_stats.unclassified }} dispatches matched no rule and are counted as Unclassified rather than forced into a bucket. <a href="/trending/" style="color:var(--link)">The same table with the trend charts →</a></p>
+<p style="font-size:10.5px;color:var(--muted);margin:8px 0 0;max-width:760px">Primary counts sum to {{ taxonomy_stats.events }} dispatches. {{ taxonomy_stats.unclassified }} dispatches matched no rule and are counted as Unclassified rather than forced into a bucket. <a href="/trending/" style="color:var(--link)">The same table with the trend charts →</a></p>
 
 <p style="font-size:11px;color:var(--muted)">See also <a href="/trending/" style="color:var(--link)">Trends</a>, <a href="/briefs/" style="color:var(--link)">Analysis</a>, and <a href="/methodology/" style="color:var(--link)">how these numbers are produced</a>.</p>
 

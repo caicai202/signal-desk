@@ -12,7 +12,7 @@
 {% if has_brief %}<p style="margin:14px 0 0;font-size:13px"><a href="{{ page_url('briefs', entity.slug) }}" style="color:var(--link);font-weight:600">Read the deep dive on {{ entity.name }} →</a></p>{% endif %}
 
 <div class="stats">
-<div><div class="big">{{ stats.count }}</div><div class="lbl">Tracked events</div></div>
+<div><div class="big">{{ stats.count }}</div><div class="lbl">Tracked developments</div></div>
 <div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.first|date if stats.first else '—' }}</div><div class="lbl">First recorded</div></div>
 <div><div class="big" style="font-size:16px;line-height:1.9">{{ stats.last|date if stats.last else '—' }}</div><div class="lbl">Latest activity</div></div>
 <div><div class="big">{{ stats.categories|length }}</div><div class="lbl">Topics</div></div>
@@ -28,7 +28,7 @@
 <div style="display:flex;align-items:end;gap:6px;height:64px">
 {% set maxm = (stats.monthly|map(attribute=1)|max) or 1 %}
 {% for month,count in stats.monthly %}
-<div style="flex:1;text-align:center" title="{{ month }}: {{ count }} events">
+<div style="flex:1;text-align:center" title="{{ month }}: {{ count }} dispatches">
 <div style="height:{{ (count / maxm * 46)|round|int }}px;background:{% if loop.last %}var(--link){% else %}#d8d4ca{% endif %};min-height:2px;border-radius:2px 2px 0 0"></div>
 <div style="font-size:9px;color:var(--muted);margin-top:5px">{{ month[5:] }}</div>
 </div>
@@ -48,7 +48,7 @@
 </div>
 </article>
 {% endfor %}
-{% if not events %}<p style="color:var(--muted)">No events linked yet.</p>{% endif %}
+{% if not events %}<p style="color:var(--muted)">No dispatches linked yet.</p>{% endif %}
 </div>
 
 <aside>
