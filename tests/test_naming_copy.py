@@ -46,6 +46,8 @@ COUNT_PAGES = [
     "people/index.html",
     "topics/index.html",
     "companies/nvidia.html",
+    # the deep-dive index lists how many dispatches each dossier holds
+    "briefs/index.html",
 ]
 
 TRACKED_EVENTS = "tracked events"
@@ -194,7 +196,18 @@ class TestReaderFacingUnit(NamingFixture):
         """`brief.event_count` is how many dispatches this page was synthesised
         from — 3 here — and the phrase belongs to that page alone."""
         self.assertIn(f"3 {TRACKED_EVENTS}", self.text("briefs/nvidia.html"))
-        self.assertIn(TRACKED_EVENTS, self.text("briefs/index.html"))
+
+    def test_the_briefs_index_speaks_of_two_different_bases(self):
+        """The index carries two quantities. The lede describes what a deep dive
+        was written from — dispatches — and the rows carry `entity_stats`, every
+        dispatch filed against the entity. Neither says "events"; the deep dive
+        keeps its own `tracked events` counter for its own page."""
+        index = self.text("briefs/index.html")
+        self.assertIn("synthesizes dozens of dispatches into a single argument", index)
+        self.assertIn(f"{self.total} dispatches", index)
+        self.assertNotIn("tracked events", index)
+        self.assertNotIn("tracked dispatches", index)
+        self.assertIn(f"3 {TRACKED_EVENTS}", self.text("briefs/nvidia.html"))
 
     def test_the_homepage_counts_the_dossier_not_the_deep_dive(self):
         """The teaser's number is `entity_stats` — every dispatch filed against
@@ -337,6 +350,121 @@ class TestDeliberatelyUnchanged(NamingFixture):
         body = self.text("about/index.html")
         self.assertIn("searchable archive of business dispatches", body)
         self.assertIn("Events are grouped into dossiers", body)
+
+
+def build_single_dossier_site(body: str, summaries: list[str]):
+    """Build a one-dossier site whose deep dive lands on one figure branch.
+
+    Five dispatches is the threshold at which a company opens a dossier and gets
+    a deep dive, so a branch can be rendered without adding another dossier to
+    the shared fixture above. Returns (tmpdir, outdir, raw brief HTML).
+    """
+    tmp = tempfile.TemporaryDirectory()
+    root = Path(tmp.name)
+    out = root / "out"
+    settings = Settings(
+        root=root,
+        site={
+            "name": "Signal Desk",
+            "tagline": "The business of AI, tracked.",
+            "description": "A test archive.",
+            "language": "en-US",
+            "seo_title": "AI Industry Intelligence | Signal Desk",
+            "seo_description": "Track the business of AI.",
+            "positioning": "AI industry intelligence",
+            "logo": "",
+        },
+        navigation=[{"label": "Analysis", "path": "/briefs/"}],
+        entities={},
+        adsense={"enabled": False, "publisher_id": "", "slots": {}},
+        monetization={"data_note": "Counted from the archive."},
+        site_url="https://sift.example.com",
+        db_path=root / "signals.db",
+        out_dir=out,
+    )
+    db = Database(settings.db_path)
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    with db.session() as s:
+        ent = Entity(key="arm", slug="arm", name="Arm", kind="company", derived=0)
+        s.add(ent)
+        s.flush()
+        events = [Event(id=f"a{i}", title=f"Arm dispatch {i}",
+                        url=f"https://www.reuters.com/2026/12/01/a{i}/",
+                        summary=summary, so_what="A note.",
+                        source_name="Reuters", category="tech",
+                        published=now - timedelta(minutes=i), status="published")
+                  for i, summary in enumerate(summaries)]
+        s.add_all(events)
+        s.flush()
+        for ev in events:
+            s.add(EventEntity(event_id=ev.id, entity_id=ent.id))
+        s.add(Brief(entity_key="arm", title="Arm's royalty case", body=body,
+                    event_count=len(events), generated_at=now, model="test"))
+        s.commit()
+    SiteGenerator(settings, db).generate()
+    db.engine.dispose()
+    return tmp, out
+
+
+class TestFigureBlockBranches(unittest.TestCase):
+    """The two branches no shared fixture reaches, rendered by the real template.
+
+    The shared fixture has one dossier with a single unlocated figure, so the
+    plural and the all-unlocated paths were only ever checked against the
+    template source. Each case here gets its own throwaway site.
+    """
+
+    def _brief(self, body: str, summaries: list[str]):
+        tmp, out, = build_single_dossier_site(body, summaries)[:2]
+        self.addCleanup(tmp.cleanup)
+        page = out / "briefs" / "arm.html"
+        self.assertTrue(page.exists(), "the dossier did not render")
+        raw = page.read_text(encoding="utf-8")
+        return raw, visible_text(raw)
+
+    def test_two_unlocated_figures_are_counted_in_the_plural(self):
+        """One traced plus two strays: the block must say "2 ... are listed"."""
+        raw, text = self._brief(
+            "A judgment paragraph.\n\nA heading\n\n"
+            "The $70B royalty target is the whole argument.\n\n"
+            "A stray 55% and a stray 66% appear here.",
+            ["Arm raised its royalty target to $70B.",
+             "No number in this dispatch.", "No number here.",
+             "Nothing numeric.", "Also nothing numeric."])
+        self.assertIn("1 of 3 figures trace to a dispatch listed below", text)
+        self.assertIn(
+            "2 could not be located in this dossier's dispatches and are listed", text)
+        self.assertNotIn("located in the archive", text)
+        self.assertNotIn("traced to the archive", text)
+        # evidence state: both strays sit in the unlocated list, none in the table
+        self.assertIn("Not located in this dossier's dispatches:", text)
+        self.assertEqual(raw.count('<span class="pill">'), 2, "one pill per stray")
+        self.assertIn('<span class="pill">55%</span>', raw)
+        self.assertIn('<span class="pill">66%</span>', raw)
+        rows = re.search(r"<table class=\"data-table\">(.*?)</table>", raw, re.S)
+        self.assertIsNotNone(rows)
+        # the ledger normalises the unit, so the traced figure reads "$70"
+        self.assertIn("$70", rows.group(1))
+        self.assertNotIn("55%", rows.group(1))
+        self.assertNotIn("66%", rows.group(1))
+
+    def test_no_located_figure_uses_the_singular_verdict(self):
+        """Nothing traced: the block drops the table and states the verdict."""
+        raw, text = self._brief(
+            "A judgment paragraph.\n\nA heading\n\n"
+            "The whole case leans on 48% and 61% with no dispatch behind them.",
+            ["No number in this dispatch.", "Nothing numeric.", "No number here.",
+             "Still nothing numeric.", "Nothing at all."])
+        self.assertIn(
+            "No figure in this deep dive could be traced to this dossier's dispatches.", text)
+        self.assertIn("Not located in this dossier's dispatches:", text)
+        self.assertNotIn("located in the archive", text)
+        self.assertNotIn("traced to the archive", text)
+        self.assertNotIn("figures trace to a dispatch listed below", text)
+        self.assertNotIn('<th>Figure</th>', raw, "no table when nothing was located")
+        self.assertEqual(raw.count('<span class="pill">'), 2, "both strays are listed")
+        self.assertIn('<span class="pill">48%</span>', raw)
+        self.assertIn('<span class="pill">61%</span>', raw)
 
 
 if __name__ == "__main__":
