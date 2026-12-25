@@ -61,6 +61,23 @@ def visible_text(html: str) -> str:
     return " ".join(soup.get_text(" ").split())
 
 
+def rendered_text(html: str) -> str:
+    """Text as a browser joins it: inline siblings run together, no separator.
+
+    `visible_text` inserts a space between every element, which hides the case
+    where two adjacent inline boxes are read as one token ("$193%"). This keeps
+    the browser's behaviour instead: tags vanish, existing whitespace stays.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    return " ".join(soup.get_text("").split())
+
+
+def pill_values(html: str) -> list[str]:
+    return re.findall(r'<span class="pill">([^<]*)</span>', html)
+
+
 class NamingFixture(unittest.TestCase):
     """One built site, shared: the copy is the subject, not the data."""
 
@@ -420,11 +437,21 @@ class TestFigureBlockBranches(unittest.TestCase):
         page = out / "briefs" / "arm.html"
         self.assertTrue(page.exists(), "the dossier did not render")
         raw = page.read_text(encoding="utf-8")
-        return raw, visible_text(raw)
+        return raw, visible_text(raw), rendered_text(raw)
+
+    def _assert_pills_are_separated(self, raw: str, spoken: str):
+        """Each stray figure must stay its own token once the tags are gone."""
+        pills = pill_values(raw)
+        self.assertGreaterEqual(len(pills), 2, "this branch needs two strays")
+        for left, right in zip(pills, pills[1:]):
+            self.assertNotIn(left + right, spoken,
+                             "pill values ran together in the visible text")
+        self.assertIn(", ".join(pills), spoken,
+                      "the unlocated list needs an explicit separator")
 
     def test_two_unlocated_figures_are_counted_in_the_plural(self):
         """One traced plus two strays: the block must say "2 ... are listed"."""
-        raw, text = self._brief(
+        raw, text, spoken = self._brief(
             "A judgment paragraph.\n\nA heading\n\n"
             "The $70B royalty target is the whole argument.\n\n"
             "A stray 55% and a stray 66% appear here.",
@@ -441,6 +468,7 @@ class TestFigureBlockBranches(unittest.TestCase):
         self.assertEqual(raw.count('<span class="pill">'), 2, "one pill per stray")
         self.assertIn('<span class="pill">55%</span>', raw)
         self.assertIn('<span class="pill">66%</span>', raw)
+        self._assert_pills_are_separated(raw, spoken)
         rows = re.search(r"<table class=\"data-table\">(.*?)</table>", raw, re.S)
         self.assertIsNotNone(rows)
         # the ledger normalises the unit, so the traced figure reads "$70"
@@ -450,7 +478,7 @@ class TestFigureBlockBranches(unittest.TestCase):
 
     def test_no_located_figure_uses_the_singular_verdict(self):
         """Nothing traced: the block drops the table and states the verdict."""
-        raw, text = self._brief(
+        raw, text, spoken = self._brief(
             "A judgment paragraph.\n\nA heading\n\n"
             "The whole case leans on 48% and 61% with no dispatch behind them.",
             ["No number in this dispatch.", "Nothing numeric.", "No number here.",
@@ -465,6 +493,7 @@ class TestFigureBlockBranches(unittest.TestCase):
         self.assertEqual(raw.count('<span class="pill">'), 2, "both strays are listed")
         self.assertIn('<span class="pill">48%</span>', raw)
         self.assertIn('<span class="pill">61%</span>', raw)
+        self._assert_pills_are_separated(raw, spoken)
 
 
 if __name__ == "__main__":

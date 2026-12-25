@@ -54,7 +54,7 @@ No figure in this deep dive could be traced to this dossier's dispatches. The di
 </table></div>
 {% endif %}
 {% if unlocated_figures %}
-<p style="font-size:12px;color:var(--muted);margin:10px 0 0">Not located in this dossier's dispatches: {% for f in unlocated_figures %}<span class="pill">{{ f }}</span>{% endfor %} — listed here as unverified rather than attributed to a dispatch that does not carry them.</p>
+<p style="font-size:12px;color:var(--muted);margin:10px 0 0">Not located in this dossier's dispatches: {% for f in unlocated_figures %}<span class="pill">{{ f }}</span>{% if not loop.last %},{% endif %} {% endfor %} — listed here as unverified rather than attributed to a dispatch that does not carry them.</p>
 {% endif %}
 </div>
 {% endif %}
