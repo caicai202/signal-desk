@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}AI company coverage velocity — {{ site.name }}{% endblock %}
-{% block description %}Dispatches per company in the last 30 days against the previous 30, ranked from the Signal Desk archive.{% endblock %}
+{% block description %}{% if coverage.baseline_ok %}Dispatches per company in the last 30 days against the previous 30, ranked from the Signal Desk archive.{% else %}Dispatches per company in the last 30 days, ranked from the Signal Desk archive. Volume only: no rate of change until a prior window is collected.{% endif %}{% endblock %}
 {% block head_extra %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endblock %}
 {% block content %}
 
